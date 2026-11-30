@@ -1,6 +1,9 @@
 import type { VideoClip, Voiceover } from '../types/editor';
 
-export type WhisperModelId = 'Xenova/whisper-tiny' | 'Xenova/whisper-base';
+export type WhisperModelId =
+  | 'Xenova/whisper-tiny'
+  | 'Xenova/whisper-base'
+  | 'Xenova/whisper-small';
 
 export interface TranscribedSegment {
   id: string;
@@ -111,6 +114,19 @@ async function extractTimelineAudio(
       }
     }
 
+    // Peak-normalize audio so quiet recordings are transcribed accurately
+    let peak = 0;
+    for (let i = 0; i < mixed.length; i++) {
+      const abs = Math.abs(mixed[i]);
+      if (abs > peak) peak = abs;
+    }
+    if (peak > 0.005 && peak < 0.85) {
+      const gain = Math.min(12, 0.92 / peak);
+      for (let i = 0; i < mixed.length; i++) {
+        mixed[i] = Math.max(-1, Math.min(1, mixed[i] * gain));
+      }
+    }
+
     return mixed;
   } finally {
     await audioCtx.close().catch(() => {});
@@ -182,8 +198,9 @@ export async function transcribeInternalAudioWithWhisper(params: {
 
   const result = await transcriber(audio, {
     return_timestamps: true,
-    chunk_length_s: 30,
-    stride_length_s: 5,
+    chunk_length_s: 20,
+    stride_length_s: 4,
+    num_beams: 2,
     ...(whisperLang ? { language: whisperLang, task: 'transcribe' } : { task: 'transcribe' }),
   });
 

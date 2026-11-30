@@ -43,7 +43,7 @@ const AutoSubtitleModalComponent: React.FC<AutoSubtitleModalProps> = ({
   totalDuration,
 }) => {
   const [activeMode, setActiveMode] = useState<'internal' | 'script' | 'mic'>('internal');
-  const [whisperModel, setWhisperModel] = useState<WhisperModelId>('Xenova/whisper-tiny');
+  const [whisperModel, setWhisperModel] = useState<WhisperModelId>('Xenova/whisper-base');
   const [isWhisperRunning, setIsWhisperRunning] = useState(false);
   const [whisperProgress, setWhisperProgress] = useState(0);
   const [whisperStatus, setWhisperStatus] = useState('');
@@ -490,7 +490,8 @@ const AutoSubtitleModalComponent: React.FC<AutoSubtitleModalProps> = ({
                   className="w-full bg-[#1b1c26] border border-[#2e3146] text-gray-200 text-xs rounded-lg px-2.5 py-1.5 outline-none focus:border-teal-500"
                 >
                   <option value="Xenova/whisper-tiny">⚡ Tiny (~40MB, Cepat)</option>
-                  <option value="Xenova/whisper-base">🎯 Base (~140MB, Lebih Akurat)</option>
+                  <option value="Xenova/whisper-base">🎯 Base (~140MB, Seimbang)</option>
+                  <option value="Xenova/whisper-small">🔥 Small (~240MB, Paling Akurat)</option>
                 </select>
               </div>
             </div>
@@ -694,10 +695,23 @@ const AutoSubtitleModalComponent: React.FC<AutoSubtitleModalProps> = ({
                 key={item.id}
                 className="bg-[#12131a] p-2.5 rounded-xl border border-[#252838] flex items-center justify-between space-x-3 text-xs"
               >
-                <div className="min-w-0 flex-1">
-                  <p className="text-gray-200 font-medium truncate">
-                    #{idx + 1}. "{item.text}"
-                  </p>
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex items-center space-x-1.5">
+                    <span className="text-[10px] text-gray-500 font-mono flex-shrink-0">
+                      #{idx + 1}
+                    </span>
+                    <input
+                      type="text"
+                      value={item.text}
+                      onChange={(e) => {
+                        const updated = e.target.value;
+                        setTranscribedList((prev) =>
+                          prev.map((sub) => (sub.id === item.id ? { ...sub, text: updated } : sub))
+                        );
+                      }}
+                      className="w-full bg-[#1b1c26] border border-[#2e3146] focus:border-teal-500 rounded-md px-2 py-1 text-xs text-gray-100 outline-none"
+                    />
+                  </div>
                   <p className="text-[10px] text-teal-400 font-mono">
                     {formatTime(item.startTime)} - {formatTime(item.endTime)}
                   </p>
