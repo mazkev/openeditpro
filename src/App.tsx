@@ -461,6 +461,7 @@ export function App() {
         isOpen={isAutoSubtitleModalOpen}
         onClose={handleCloseAutoSubtitle}
         clips={clips}
+        voiceovers={voiceovers}
         onApplySubtitles={handleApplySubtitles}
         totalDuration={totalDuration}
       />

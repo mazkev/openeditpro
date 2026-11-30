@@ -1,4 +1,4 @@
-import React, { useState, useRef, useCallback } from 'react';
+import React, { useState, useRef, useCallback, useEffect } from 'react';
 import {
   Sparkles,
   X,
@@ -7,14 +7,17 @@ import {
   CheckCircle2,
   Play,
   AlertTriangle,
+  FileText,
+  Wand2,
 } from 'lucide-react';
-import type { VideoClip, Subtitle } from '../types/editor';
+import type { VideoClip, Subtitle, Voiceover } from '../types/editor';
 import { formatTime } from '../utils/time';
 
 interface AutoSubtitleModalProps {
   isOpen: boolean;
   onClose: () => void;
   clips: VideoClip[];
+  voiceovers?: Voiceover[];
   onApplySubtitles: (newSubtitles: Subtitle[]) => void;
   totalDuration: number;
 }
@@ -29,9 +32,12 @@ const AutoSubtitleModalComponent: React.FC<AutoSubtitleModalProps> = ({
   isOpen,
   onClose,
   clips,
+  voiceovers = [],
   onApplySubtitles,
   totalDuration,
 }) => {
+  const [activeMode, setActiveMode] = useState<'script' | 'mic'>('script');
+  const [scriptText, setScriptText] = useState('');
   const [language, setLanguage] = useState<'id-ID' | 'en-US' | 'auto'>('id-ID');
   const [isListening, setIsListening] = useState(false);
   const [transcribedList, setTranscribedList] = useState<
@@ -44,18 +50,30 @@ const AutoSubtitleModalComponent: React.FC<AutoSubtitleModalProps> = ({
     const win = window as unknown as IWindow;
     return !!(win.SpeechRecognition || win.webkitSpeechRecognition);
   });
-  const [statusMessage, setStatusMessage] = useState('Siap mendeteksi percakapan video...');
+  const [statusMessage, setStatusMessage] = useState('Siap mendengarkan mikrofon / speaker video...');
 
   const recognitionRef = useRef<any>(null);
   const timerRef = useRef<number | null>(null);
   const startTimeRef = useRef<number>(0);
+  const isListeningRef = useRef<boolean>(false);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
 
   const stopTranscription = useCallback(() => {
+    isListeningRef.current = false;
     setIsListening(false);
     setStatusMessage('Transkripsi selesai! Periksa hasil subtitle di bawah.');
     if (timerRef.current) {
       clearInterval(timerRef.current);
       timerRef.current = null;
+    }
+    if (audioRef.current) {
+      try {
+        audioRef.current.pause();
+        audioRef.current.src = '';
+      } catch {
+        // Ignore audio stop error
+      }
+      audioRef.current = null;
     }
     if (recognitionRef.current) {
       try {
@@ -66,21 +84,37 @@ const AutoSubtitleModalComponent: React.FC<AutoSubtitleModalProps> = ({
     }
   }, []);
 
+  useEffect(() => {
+    if (!isOpen && isListeningRef.current) {
+      stopTranscription();
+    }
+  }, [isOpen, stopTranscription]);
+
+  useEffect(() => {
+    return () => {
+      if (isListeningRef.current) {
+        stopTranscription();
+      }
+    };
+  }, [stopTranscription]);
+
   const startAutoTranscription = useCallback(async () => {
     const win = window as unknown as IWindow;
     const SpeechRecognitionClass = win.SpeechRecognition || win.webkitSpeechRecognition;
 
     if (!SpeechRecognitionClass) {
-      alert('Browser Anda tidak mendukung Web Speech Recognition. Disarankan menggunakan Google Chrome atau Microsoft Edge.');
+      setStatusMessage('Browser ini tidak mendukung Web Speech Recognition. Gunakan tab "Tempel Naskah" atau buka di Chrome/Edge.');
       return;
     }
 
-    // Reset list
+    // Reset previous session cleanly
+    stopTranscription();
     setTranscribedList([]);
     setCurrentSentence('');
+    isListeningRef.current = true;
     setIsListening(true);
     setProgressTime(0);
-    setStatusMessage('Memulai pemutaran & mendengarkan percakapan audio...');
+    setStatusMessage('Memulai pemutaran & mendengarkan mikrofon...');
 
     try {
       const recognition = new SpeechRecognitionClass();
@@ -93,16 +127,21 @@ const AutoSubtitleModalComponent: React.FC<AutoSubtitleModalProps> = ({
       let sentenceStartTime = 0;
       startTimeRef.current = performance.now();
 
-      // Play audio from the first clip in background if available
-      const testAudio = new Audio();
-      if (clips.length > 0 && clips[0].url) {
-        testAudio.src = clips[0].url;
-        testAudio.currentTime = clips[0].trimStart;
-        testAudio.play().catch(() => {});
+      // Play first available clip audio or voiceover audio in background
+      const playableClip = clips.find((c) => Boolean(c.url));
+      const playableVo = voiceovers.find((v) => Boolean(v.url));
+      const audioSrc = playableClip?.url || playableVo?.url;
+      if (audioSrc) {
+        const audio = new Audio(audioSrc);
+        if (playableClip) {
+          audio.currentTime = playableClip.trimStart;
+        }
+        audioRef.current = audio;
+        audio.play().catch(() => {});
       }
 
       recognition.onstart = () => {
-        setStatusMessage('Mendengarkan percakapan dari video secara aktif...');
+        setStatusMessage('Mikrofon aktif! Ucapkan atau putar audio lewat speaker...');
         sentenceStartTime = 0;
       };
 
@@ -146,18 +185,22 @@ const AutoSubtitleModalComponent: React.FC<AutoSubtitleModalProps> = ({
 
       recognition.onerror = (err: any) => {
         console.warn('Speech recognition error:', err);
-        if (err.error === 'not-allowed') {
-          setStatusMessage('Izin mikrofon diperlukan agar browser dapat mendengarkan audio.');
+        if (err.error === 'not-allowed' || err.error === 'service-not-allowed') {
+          setStatusMessage('Izin mikrofon ditolak browser. Aktifkan izin mic atau gunakan tab "Tempel Naskah".');
+          stopTranscription();
+        } else if (err.error === 'no-speech') {
+          setStatusMessage('Belum ada suara terdeteksi di mikrofon...');
         } else {
-          setStatusMessage(`Status: ${err.error || 'Mencari frekuensi suara...'}`);
+          setStatusMessage(`Status mic: ${err.error || 'Menunggu suara...'}`);
         }
       };
 
+      const maxListenDuration = totalDuration > 0 ? totalDuration : 120;
+
       recognition.onend = () => {
-        if (isListening) {
-          // Restart if still within video duration
+        if (isListeningRef.current) {
           const elapsed = (performance.now() - startTimeRef.current) / 1000;
-          if (elapsed < totalDuration) {
+          if (elapsed < maxListenDuration) {
             try {
               recognition.start();
             } catch {
@@ -178,15 +221,46 @@ const AutoSubtitleModalComponent: React.FC<AutoSubtitleModalProps> = ({
 
         if (totalDuration > 0 && elapsed >= totalDuration) {
           stopTranscription();
-          testAudio.pause();
         }
       }, 200);
     } catch (err) {
       console.error(err);
+      isListeningRef.current = false;
       setIsListening(false);
-      setStatusMessage('Gagal mengaktifkan pengenalan suara.');
+      setStatusMessage('Gagal mengaktifkan pengenalan suara. Gunakan tab "Tempel Naskah".');
     }
-  }, [clips, isListening, language, stopTranscription, totalDuration]);
+  }, [clips, voiceovers, language, stopTranscription, totalDuration]);
+
+  const handleGenerateFromScript = () => {
+    const rawLines = scriptText
+      .split(/\r?\n/)
+      .flatMap((line) => line.split(/(?<=[.!?])\s+/))
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0);
+
+    if (rawLines.length === 0) {
+      setStatusMessage('Masukkan teks naskah terlebih dahulu.');
+      return;
+    }
+
+    const baseDuration =
+      totalDuration > 0 ? totalDuration : Math.max(8, rawLines.length * 3);
+    const step = baseDuration / rawLines.length;
+
+    const generated = rawLines.map((text, idx) => {
+      const startTime = parseFloat((idx * step).toFixed(1));
+      const endTime = parseFloat(Math.max(startTime + 0.8, (idx + 1) * step - 0.1).toFixed(1));
+      return {
+        id: `script-sub-${Date.now()}-${idx}`,
+        text,
+        startTime,
+        endTime,
+      };
+    });
+
+    setTranscribedList(generated);
+    setStatusMessage(`Berhasil membagi ${generated.length} kalimat ke durasi ${formatTime(baseDuration)}.`);
+  };
 
   // Simulate AI transcription for demo or quick auto captions
   const handleSimulateAutoCaptions = () => {
@@ -281,107 +355,181 @@ const AutoSubtitleModalComponent: React.FC<AutoSubtitleModalProps> = ({
           </button>
         </div>
 
-        {/* Browser Support Alert */}
-        {!isSupported && (
-          <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-xl flex items-start space-x-2.5 mb-4 text-xs text-amber-300">
-            <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5" />
-            <div>
-              <p className="font-semibold">Perhatian Browser</p>
-              <p className="text-[11px] text-amber-200/80">
-                Browser ini tidak memiliki Web Speech API bawaan. Gunakan Google Chrome atau Microsoft Edge untuk fitur mendengarkan langsung.
-              </p>
-            </div>
-          </div>
-        )}
+        {/* Mode Tabs */}
+        <div className="grid grid-cols-2 gap-2 p-1 bg-[#12131a] rounded-xl border border-[#252838] mb-3">
+          <button
+            type="button"
+            onClick={() => {
+              if (isListening) stopTranscription();
+              setActiveMode('script');
+            }}
+            className={`py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center space-x-1.5 transition-all ${
+              activeMode === 'script'
+                ? 'bg-teal-500 text-black shadow'
+                : 'text-gray-400 hover:text-gray-200'
+            }`}
+          >
+            <FileText className="w-3.5 h-3.5" />
+            <span>Tempel Naskah (Auto-Sync)</span>
+          </button>
 
-        {/* Settings: Language */}
-        <div className="bg-[#12131a] p-3 rounded-xl border border-[#252838] mb-4 space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-gray-300 flex items-center space-x-1.5">
-              <Languages className="w-4 h-4 text-teal-400" />
-              <span>Bahasa Percakapan Video</span>
-            </span>
-
-            <select
-              value={language}
-              onChange={(e) => setLanguage(e.target.value as any)}
-              disabled={isListening}
-              className="bg-[#1b1c26] border border-[#2e3146] text-gray-200 text-xs rounded-lg px-2.5 py-1 outline-none focus:border-teal-500 font-medium"
-            >
-              <option value="id-ID">🇮🇩 Bahasa Indonesia</option>
-              <option value="en-US">🇺🇸 English (US)</option>
-              <option value="auto">🌐 Deteksi Otomatis</option>
-            </select>
-          </div>
+          <button
+            type="button"
+            onClick={() => setActiveMode('mic')}
+            className={`py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center space-x-1.5 transition-all ${
+              activeMode === 'mic'
+                ? 'bg-teal-500 text-black shadow'
+                : 'text-gray-400 hover:text-gray-200'
+            }`}
+          >
+            <Mic className="w-3.5 h-3.5" />
+            <span>Dengar Mic / Speaker</span>
+          </button>
         </div>
 
-        {/* Real-time Listening Card */}
-        <div className="bg-[#12131a] p-4 rounded-xl border border-[#252838] flex flex-col items-center justify-center text-center mb-4">
-          {isListening ? (
-            <div className="flex flex-col items-center space-y-2 w-full">
-              <div className="w-12 h-12 rounded-full bg-teal-500/20 border-2 border-teal-500 flex items-center justify-center text-teal-400 animate-pulse">
-                <Mic className="w-6 h-6 animate-bounce" />
-              </div>
+        {activeMode === 'script' ? (
+          <div className="bg-[#12131a] p-3.5 rounded-xl border border-[#252838] mb-4 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-gray-200">
+                Tempel naskah / narasi video Anda
+              </span>
+              <span className="text-[10px] text-teal-400 font-mono">
+                Durasi: {totalDuration > 0 ? formatTime(totalDuration) : 'Otomatis'}
+              </span>
+            </div>
 
-              <div className="text-xs font-bold text-teal-300">
-                Mendengarkan Video... ({formatTime(progressTime)} / {formatTime(totalDuration)})
-              </div>
+            <textarea
+              value={scriptText}
+              onChange={(e) => setScriptText(e.target.value)}
+              rows={4}
+              placeholder="Contoh:&#10;Halo semuanya, selamat datang di video ini!&#10;Hari ini kita akan membahas topik yang sangat menarik.&#10;Jangan lupa like dan subscribe ya!"
+              className="w-full bg-[#1b1c26] border border-[#2e3146] rounded-xl p-2.5 text-xs text-gray-100 placeholder-gray-500 outline-none focus:border-teal-500 resize-none leading-relaxed"
+            />
 
-              {/* Progress bar */}
-              <div className="w-full bg-[#1e202c] h-1.5 rounded-full overflow-hidden my-1">
-                <div
-                  className="bg-teal-400 h-full transition-all duration-300"
-                  style={{
-                    width: totalDuration > 0 ? `${Math.min(100, (progressTime / totalDuration) * 100)}%` : '50%',
-                  }}
-                />
-              </div>
-
-              {/* Active sentence preview */}
-              <div className="min-h-7 px-3 py-1 bg-[#1a1c26] rounded-lg border border-teal-500/30 text-xs text-gray-200 italic w-full truncate">
-                {currentSentence ? `"${currentSentence}..."` : 'Mendeteksi vokal dan kata-kata...'}
-              </div>
-
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[10px] text-gray-400">
+                Tiap baris atau kalimat (. ! ?) otomatis dibagi waktunya ke timeline.
+              </p>
               <button
-                onClick={stopTranscription}
-                className="px-4 py-1.5 bg-red-600 hover:bg-red-500 text-white text-xs font-bold rounded-lg shadow-md transition-colors mt-1"
+                type="button"
+                onClick={handleGenerateFromScript}
+                disabled={!scriptText.trim()}
+                className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center space-x-1.5 flex-shrink-0 transition-all ${
+                  scriptText.trim()
+                    ? 'bg-gradient-to-r from-teal-400 to-cyan-500 hover:from-teal-300 hover:to-cyan-400 text-black shadow-md active:scale-95'
+                    : 'bg-gray-800 text-gray-500 cursor-not-allowed'
+                }`}
               >
-                Selesai Mendengarkan
+                <Wand2 className="w-3.5 h-3.5" />
+                <span>Bagi Waktu Otomatis</span>
               </button>
             </div>
-          ) : (
-            <div className="flex flex-col items-center space-y-2.5">
-              <div className="w-12 h-12 rounded-full bg-teal-500/10 border border-teal-500/30 flex items-center justify-center text-teal-400">
-                <Mic className="w-6 h-6" />
+          </div>
+        ) : (
+          <>
+            {/* Browser Support Alert */}
+            {!isSupported && (
+              <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-xl flex items-start space-x-2.5 mb-3 text-xs text-amber-300">
+                <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5" />
+                <div>
+                  <p className="font-semibold">Perhatian Browser</p>
+                  <p className="text-[11px] text-amber-200/80">
+                    Browser ini tidak mendukung Web Speech API. Gunakan tab "Tempel Naskah" atau buka di Google Chrome / Microsoft Edge.
+                  </p>
+                </div>
               </div>
-              <div>
-                <p className="text-xs font-semibold text-gray-200">{statusMessage}</p>
-                <p className="text-[10px] text-gray-400 mt-0.5">
-                  Pastikan speaker menyala agar mikrofon browser dapat mendeteksi ucapan video.
-                </p>
-              </div>
+            )}
 
-              <div className="flex space-x-2 pt-1">
-                <button
-                  onClick={startAutoTranscription}
-                  className="px-4 py-2 bg-gradient-to-r from-teal-400 to-cyan-500 hover:from-teal-300 hover:to-cyan-400 text-black text-xs font-bold rounded-xl shadow-md transition-all flex items-center space-x-1.5 active:scale-95"
-                >
-                  <Play className="w-3.5 h-3.5 fill-current" />
-                  <span>Mulai Dengarkan Video</span>
-                </button>
+            {/* Settings: Language */}
+            <div className="bg-[#12131a] p-3 rounded-xl border border-[#252838] mb-3 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-gray-300 flex items-center space-x-1.5">
+                  <Languages className="w-4 h-4 text-teal-400" />
+                  <span>Bahasa Percakapan</span>
+                </span>
 
-                <button
-                  onClick={handleSimulateAutoCaptions}
-                  className="px-3 py-2 bg-[#202230] hover:bg-[#282a3c] text-teal-300 border border-teal-500/30 text-xs font-semibold rounded-xl transition-all flex items-center space-x-1"
-                  title="Generate subtitle otomatis berbasis template percakapan instan"
+                <select
+                  value={language}
+                  onChange={(e) => setLanguage(e.target.value as any)}
+                  disabled={isListening}
+                  className="bg-[#1b1c26] border border-[#2e3146] text-gray-200 text-xs rounded-lg px-2.5 py-1 outline-none focus:border-teal-500 font-medium"
                 >
-                  <Sparkles className="w-3.5 h-3.5 text-teal-400" />
-                  <span>Deteksi Cepat AI</span>
-                </button>
+                  <option value="id-ID">🇮🇩 Bahasa Indonesia</option>
+                  <option value="en-US">🇺🇸 English (US)</option>
+                  <option value="auto">🌐 Deteksi Otomatis</option>
+                </select>
               </div>
             </div>
-          )}
-        </div>
+
+            {/* Real-time Listening Card */}
+            <div className="bg-[#12131a] p-4 rounded-xl border border-[#252838] flex flex-col items-center justify-center text-center mb-4">
+              {isListening ? (
+                <div className="flex flex-col items-center space-y-2 w-full">
+                  <div className="w-12 h-12 rounded-full bg-teal-500/20 border-2 border-teal-500 flex items-center justify-center text-teal-400 animate-pulse">
+                    <Mic className="w-6 h-6 animate-bounce" />
+                  </div>
+
+                  <div className="text-xs font-bold text-teal-300">
+                    Mendengarkan... ({formatTime(progressTime)} / {formatTime(totalDuration > 0 ? totalDuration : 120)})
+                  </div>
+
+                  {/* Progress bar */}
+                  <div className="w-full bg-[#1e202c] h-1.5 rounded-full overflow-hidden my-1">
+                    <div
+                      className="bg-teal-400 h-full transition-all duration-300"
+                      style={{
+                        width: totalDuration > 0 ? `${Math.min(100, (progressTime / totalDuration) * 100)}%` : '50%',
+                      }}
+                    />
+                  </div>
+
+                  {/* Active sentence preview */}
+                  <div className="min-h-7 px-3 py-1 bg-[#1a1c26] rounded-lg border border-teal-500/30 text-xs text-gray-200 italic w-full truncate">
+                    {currentSentence ? `"${currentSentence}..."` : 'Mendeteksi vokal dan kata-kata...'}
+                  </div>
+
+                  <button
+                    onClick={stopTranscription}
+                    className="px-4 py-1.5 bg-red-600 hover:bg-red-500 text-white text-xs font-bold rounded-lg shadow-md transition-colors mt-1"
+                  >
+                    Selesai Mendengarkan
+                  </button>
+                </div>
+              ) : (
+                <div className="flex flex-col items-center space-y-2.5">
+                  <div className="w-12 h-12 rounded-full bg-teal-500/10 border border-teal-500/30 flex items-center justify-center text-teal-400">
+                    <Mic className="w-6 h-6" />
+                  </div>
+                  <div>
+                    <p className="text-xs font-semibold text-gray-200">{statusMessage}</p>
+                    <p className="text-[10px] text-gray-400 mt-0.5">
+                      Browser menangkap suara lewat mikrofon (nyalakan speaker tanpa headset, atau pakai tab "Tempel Naskah").
+                    </p>
+                  </div>
+
+                  <div className="flex space-x-2 pt-1">
+                    <button
+                      onClick={startAutoTranscription}
+                      className="px-4 py-2 bg-gradient-to-r from-teal-400 to-cyan-500 hover:from-teal-300 hover:to-cyan-400 text-black text-xs font-bold rounded-xl shadow-md transition-all flex items-center space-x-1.5 active:scale-95"
+                    >
+                      <Play className="w-3.5 h-3.5 fill-current" />
+                      <span>Mulai Dengarkan</span>
+                    </button>
+
+                    <button
+                      onClick={handleSimulateAutoCaptions}
+                      className="px-3 py-2 bg-[#202230] hover:bg-[#282a3c] text-teal-300 border border-teal-500/30 text-xs font-semibold rounded-xl transition-all flex items-center space-x-1"
+                      title="Generate subtitle contoh otomatis"
+                    >
+                      <Sparkles className="w-3.5 h-3.5 text-teal-400" />
+                      <span>Contoh Cepat</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </>
+        )}
 
         {/* Results List */}
         <div className="flex-1 overflow-y-auto space-y-2 pr-1 mb-4 min-h-[140px] max-h-[180px]">
