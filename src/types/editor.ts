@@ -470,6 +470,12 @@ export const CHARACTER_COLORS_3D: { name: string; hex: string }[] = [
   { name: 'Hitam Elegan', hex: '#1e293b' },
 ];
 
+export interface ClipColorFilter {
+  brightness?: number; // 1.0 default (0.5 - 1.5)
+  contrast?: number; // 1.0 default (0.5 - 1.5)
+  saturate?: number; // 1.0 default (0.0 - 2.0)
+}
+
 export interface VideoClip {
   id: string;
   name: string;
@@ -483,6 +489,39 @@ export interface VideoClip {
   transition?: VideoTransition; // Transition applied into the next clip on timeline
   clipType?: 'video' | '3d' | 'image';
   scene3d?: Scene3DConfig;
+  blurBackground?: boolean;
+  colorFilter?: ClipColorFilter;
+}
+
+/**
+ * Builds a CSS/Canvas filter string combining per-clip color adjustments and optional sharpen.
+ */
+export function buildClipCssFilter(
+  clip?: Pick<VideoClip, 'colorFilter' | 'clipType'> | null,
+  sharpen = false,
+  sharpenLevel: SharpenLevel = 'subtle'
+): string {
+  const parts: string[] = [];
+  const cf = clip?.colorFilter;
+  if (cf) {
+    if (cf.brightness !== undefined && Math.abs(cf.brightness - 1) > 0.01) {
+      parts.push(`brightness(${cf.brightness.toFixed(2)})`);
+    }
+    if (cf.contrast !== undefined && Math.abs(cf.contrast - 1) > 0.01) {
+      parts.push(`contrast(${cf.contrast.toFixed(2)})`);
+    }
+    if (cf.saturate !== undefined && Math.abs(cf.saturate - 1) > 0.01) {
+      parts.push(`saturate(${cf.saturate.toFixed(2)})`);
+    }
+  }
+  if (sharpen && clip?.clipType !== '3d') {
+    parts.push(
+      sharpenLevel === 'high'
+        ? 'contrast(1.16) saturate(1.08) brightness(1.02)'
+        : 'contrast(1.09) saturate(1.04) brightness(1.01)'
+    );
+  }
+  return parts.length > 0 ? parts.join(' ') : 'none';
 }
 
 export interface Subtitle {

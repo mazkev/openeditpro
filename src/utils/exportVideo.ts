@@ -22,7 +22,7 @@ import type {
   Voiceover,
   Watermark,
 } from '../types/editor';
-import { getActiveKaraokeWordIndex } from '../types/editor';
+import { buildClipCssFilter, getActiveKaraokeWordIndex } from '../types/editor';
 import {
   drawCanvasTransition,
   drawSingleFrameToCanvas,
@@ -699,10 +699,25 @@ async function exportWithMediabunny(
             width,
             height,
             sharpen,
-            sharpenLevel
+            sharpenLevel,
+            activeTrans.clipA,
+            activeTrans.clipB
           );
         } else if (sampleA || sampleB) {
-          drawSingleFrameToCanvas(ctx, (sampleA || sampleB)!, width, height);
+          const fallbackClip = sampleA ? activeTrans.clipA : activeTrans.clipB;
+          ctx.filter = buildClipCssFilter(fallbackClip, sharpen, sharpenLevel);
+          drawSingleFrameToCanvas(
+            ctx,
+            (sampleA || sampleB)!,
+            width,
+            height,
+            0,
+            0,
+            1.0,
+            1.0,
+            Boolean(fallbackClip.blurBackground)
+          );
+          ctx.filter = 'none';
         }
       } else {
         const activeIdx = clipRanges.findIndex((r) => t >= r.start && t < r.end);
@@ -712,16 +727,19 @@ async function exportWithMediabunny(
         const sample = await getDrawableFrame(safeIdx, clipTime, 'A', t);
 
         if (sample) {
-          const is3D = clips[safeIdx].clipType === '3d';
-          if (sharpen && !is3D) {
-            ctx.filter =
-              sharpenLevel === 'high'
-                ? 'contrast(1.16) saturate(1.08) brightness(1.02)'
-                : 'contrast(1.09) saturate(1.04) brightness(1.01)';
-          } else {
-            ctx.filter = 'none';
-          }
-          drawSingleFrameToCanvas(ctx, sample, width, height);
+          const activeClip = clips[safeIdx];
+          ctx.filter = buildClipCssFilter(activeClip, sharpen, sharpenLevel);
+          drawSingleFrameToCanvas(
+            ctx,
+            sample,
+            width,
+            height,
+            0,
+            0,
+            1.0,
+            1.0,
+            Boolean(activeClip.blurBackground)
+          );
           ctx.filter = 'none';
         }
       }
@@ -1088,10 +1106,25 @@ async function exportWithMediaRecorder(
             width,
             height,
             sharpen,
-            sharpenLevel
+            sharpenLevel,
+            rangeA.clip,
+            rangeB.clip
           );
         } else if (frameA || frameB) {
-          drawSingleFrameToCanvas(ctx, (frameA || frameB)!, width, height);
+          const fallbackClip = frameA ? rangeA.clip : rangeB.clip;
+          ctx.filter = buildClipCssFilter(fallbackClip, sharpen, sharpenLevel);
+          drawSingleFrameToCanvas(
+            ctx,
+            (frameA || frameB)!,
+            width,
+            height,
+            0,
+            0,
+            1.0,
+            1.0,
+            Boolean(fallbackClip.blurBackground)
+          );
+          ctx.filter = 'none';
         }
         currentClipIndex = idxB;
       } else if (activeIdx !== -1) {
@@ -1112,16 +1145,19 @@ async function exportWithMediaRecorder(
 
         const frame = getMrDrawable(activeIdx, expectedClipTime, 'A');
         if (frame) {
-          const is3D = clips[activeIdx].clipType === '3d';
-          if (sharpen && !is3D) {
-            ctx.filter =
-              sharpenLevel === 'high'
-                ? 'contrast(1.16) saturate(1.08) brightness(1.02)'
-                : 'contrast(1.09) saturate(1.04) brightness(1.01)';
-          } else {
-            ctx.filter = 'none';
-          }
-          drawSingleFrameToCanvas(ctx, frame, width, height);
+          const activeClip = clips[activeIdx];
+          ctx.filter = buildClipCssFilter(activeClip, sharpen, sharpenLevel);
+          drawSingleFrameToCanvas(
+            ctx,
+            frame,
+            width,
+            height,
+            0,
+            0,
+            1.0,
+            1.0,
+            Boolean(activeClip.blurBackground)
+          );
           ctx.filter = 'none';
         }
       }

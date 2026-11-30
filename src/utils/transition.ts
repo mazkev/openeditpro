@@ -1,5 +1,10 @@
 import type { VideoSample } from 'mediabunny';
-import type { VideoClip, TransitionType, SharpenLevel } from '../types/editor';
+import {
+  buildClipCssFilter,
+  type VideoClip,
+  type TransitionType,
+  type SharpenLevel,
+} from '../types/editor';
 
 export type DrawableVideoFrame =
   | HTMLVideoElement
@@ -220,7 +225,8 @@ export function drawSingleFrameToCanvas(
   offsetX = 0,
   offsetY = 0,
   scale = 1.0,
-  opacity = 1.0
+  opacity = 1.0,
+  blurBackground = false
 ) {
   if (opacity <= 0.005) return;
 
@@ -253,6 +259,24 @@ export function drawSingleFrameToCanvas(
   const destX = (width - destW) / 2 + offsetX;
   const destY = (height - destH) / 2 + offsetY;
 
+  if (blurBackground) {
+    const coverRatio = Math.max(hRatio, vRatio) * 1.12 * scale;
+    const bgW = vWidth * coverRatio;
+    const bgH = vHeight * coverRatio;
+    const bgX = (width - bgW) / 2 + offsetX;
+    const bgY = (height - bgH) / 2 + offsetY;
+
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, Math.min(1, opacity));
+    ctx.filter = 'blur(24px) brightness(0.72)';
+    if (isVideoSample) {
+      frame.draw(ctx, bgX, bgY, bgW, bgH);
+    } else {
+      ctx.drawImage(frame, 0, 0, vWidth, vHeight, bgX, bgY, bgW, bgH);
+    }
+    ctx.restore();
+  }
+
   ctx.save();
   ctx.globalAlpha = Math.max(0, Math.min(1, opacity));
   if (isVideoSample) {
@@ -277,39 +301,44 @@ export function drawCanvasTransition(
   width: number,
   height: number,
   sharpen: boolean,
-  sharpenLevel: SharpenLevel
+  sharpenLevel: SharpenLevel,
+  clipA?: VideoClip,
+  clipB?: VideoClip
 ) {
   const p = Math.max(0, Math.min(1, progress));
+  const filterA = buildClipCssFilter(clipA, sharpen, sharpenLevel);
+  const filterB = buildClipCssFilter(clipB, sharpen, sharpenLevel);
+  const blurA = Boolean(clipA?.blurBackground);
+  const blurB = Boolean(clipB?.blurBackground);
 
-  // Set sharpening filter if enabled
-  if (sharpen) {
-    ctx.filter =
-      sharpenLevel === 'high'
-        ? 'contrast(1.16) saturate(1.08) brightness(1.02)'
-        : 'contrast(1.09) saturate(1.04) brightness(1.01)';
-  } else {
-    ctx.filter = 'none';
-  }
+  const drawA = (ox = 0, oy = 0, sc = 1.0, op = 1.0) => {
+    ctx.filter = filterA;
+    drawSingleFrame(ctx, vElA, width, height, ox, oy, sc, op, blurA);
+  };
+  const drawB = (ox = 0, oy = 0, sc = 1.0, op = 1.0) => {
+    ctx.filter = filterB;
+    drawSingleFrame(ctx, vElB, width, height, ox, oy, sc, op, blurB);
+  };
 
   switch (type) {
     case 'fade':
-      drawSingleFrame(ctx, vElA, width, height, 0, 0, 1.0, 1.0 - p);
-      drawSingleFrame(ctx, vElB, width, height, 0, 0, 1.0, p);
+      drawA(0, 0, 1.0, 1.0 - p);
+      drawB(0, 0, 1.0, p);
       break;
 
     case 'fade-black': {
       const alphaA = Math.max(0, 1.0 - p * 2);
       const alphaB = Math.max(0, (p - 0.5) * 2);
-      if (alphaA > 0) drawSingleFrame(ctx, vElA, width, height, 0, 0, 1.0, alphaA);
-      if (alphaB > 0) drawSingleFrame(ctx, vElB, width, height, 0, 0, 1.0, alphaB);
+      if (alphaA > 0) drawA(0, 0, 1.0, alphaA);
+      if (alphaB > 0) drawB(0, 0, 1.0, alphaB);
       break;
     }
 
     case 'fade-white': {
       if (p < 0.5) {
-        drawSingleFrame(ctx, vElA, width, height, 0, 0, 1.0, 1.0);
+        drawA(0, 0, 1.0, 1.0);
       } else {
-        drawSingleFrame(ctx, vElB, width, height, 0, 0, 1.0, 1.0);
+        drawB(0, 0, 1.0, 1.0);
       }
       const flashAlpha = Math.max(0, 1.0 - Math.abs(p - 0.5) * 2);
       if (flashAlpha > 0.01) {
@@ -324,62 +353,62 @@ export function drawCanvasTransition(
     }
 
     case 'slide-left':
-      drawSingleFrame(ctx, vElA, width, height, -width * p, 0, 1.0, 1.0);
-      drawSingleFrame(ctx, vElB, width, height, width * (1.0 - p), 0, 1.0, 1.0);
+      drawA(-width * p, 0, 1.0, 1.0);
+      drawB(width * (1.0 - p), 0, 1.0, 1.0);
       break;
 
     case 'slide-right':
-      drawSingleFrame(ctx, vElA, width, height, width * p, 0, 1.0, 1.0);
-      drawSingleFrame(ctx, vElB, width, height, -width * (1.0 - p), 0, 1.0, 1.0);
+      drawA(width * p, 0, 1.0, 1.0);
+      drawB(-width * (1.0 - p), 0, 1.0, 1.0);
       break;
 
     case 'slide-up':
-      drawSingleFrame(ctx, vElA, width, height, 0, -height * p, 1.0, 1.0);
-      drawSingleFrame(ctx, vElB, width, height, 0, height * (1.0 - p), 1.0, 1.0);
+      drawA(0, -height * p, 1.0, 1.0);
+      drawB(0, height * (1.0 - p), 1.0, 1.0);
       break;
 
     case 'slide-down':
-      drawSingleFrame(ctx, vElA, width, height, 0, height * p, 1.0, 1.0);
-      drawSingleFrame(ctx, vElB, width, height, 0, -height * (1.0 - p), 1.0, 1.0);
+      drawA(0, height * p, 1.0, 1.0);
+      drawB(0, -height * (1.0 - p), 1.0, 1.0);
       break;
 
     case 'zoom-in':
-      drawSingleFrame(ctx, vElA, width, height, 0, 0, 1.0 + 0.35 * p, 1.0 - p);
-      drawSingleFrame(ctx, vElB, width, height, 0, 0, 0.70 + 0.30 * p, p);
+      drawA(0, 0, 1.0 + 0.35 * p, 1.0 - p);
+      drawB(0, 0, 0.70 + 0.30 * p, p);
       break;
 
     case 'zoom-out':
-      drawSingleFrame(ctx, vElA, width, height, 0, 0, 1.0 - 0.30 * p, 1.0 - p);
-      drawSingleFrame(ctx, vElB, width, height, 0, 0, 1.35 - 0.35 * p, p);
+      drawA(0, 0, 1.0 - 0.30 * p, 1.0 - p);
+      drawB(0, 0, 1.35 - 0.35 * p, p);
       break;
 
     case 'wipe-left': {
-      drawSingleFrame(ctx, vElA, width, height, 0, 0, 1.0, 1.0);
+      drawA(0, 0, 1.0, 1.0);
       ctx.save();
       ctx.beginPath();
       ctx.rect(width * (1.0 - p), 0, width * p, height);
       ctx.clip();
-      drawSingleFrame(ctx, vElB, width, height, 0, 0, 1.0, 1.0);
+      drawB(0, 0, 1.0, 1.0);
       ctx.restore();
       break;
     }
 
     case 'wipe-right': {
-      drawSingleFrame(ctx, vElA, width, height, 0, 0, 1.0, 1.0);
+      drawA(0, 0, 1.0, 1.0);
       ctx.save();
       ctx.beginPath();
       ctx.rect(0, 0, width * p, height);
       ctx.clip();
-      drawSingleFrame(ctx, vElB, width, height, 0, 0, 1.0, 1.0);
+      drawB(0, 0, 1.0, 1.0);
       ctx.restore();
       break;
     }
 
     default:
       if (p < 0.5) {
-        drawSingleFrame(ctx, vElA, width, height, 0, 0, 1.0, 1.0);
+        drawA(0, 0, 1.0, 1.0);
       } else {
-        drawSingleFrame(ctx, vElB, width, height, 0, 0, 1.0, 1.0);
+        drawB(0, 0, 1.0, 1.0);
       }
       break;
   }

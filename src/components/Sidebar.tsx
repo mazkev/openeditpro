@@ -2568,6 +2568,123 @@ const SidebarComponent: React.FC<SidebarProps> = ({
                   </div>
                 )}
 
+                {/* Filter Warna & Blur Background */}
+                <div className="bg-[#171820] p-3 rounded-xl border border-[#252834] space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-gray-300">
+                      🎨 Warna &amp; Blur Background
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setClips((prev) =>
+                          prev.map((c) =>
+                            c.id === selectedClip.id
+                              ? {
+                                  ...c,
+                                  blurBackground: false,
+                                  colorFilter: { brightness: 1, contrast: 1, saturate: 1 },
+                                }
+                              : c
+                          )
+                        );
+                      }}
+                      className="text-[10px] text-gray-400 hover:text-teal-400 transition-colors"
+                    >
+                      Reset
+                    </button>
+                  </div>
+
+                  {selectedClip.clipType !== '3d' && (
+                    <label className="flex items-center justify-between bg-[#12131a] px-2.5 py-2 rounded-lg border border-[#252834] cursor-pointer">
+                      <div>
+                        <span className="text-[11px] font-medium text-gray-200 block">
+                          Blur Background
+                        </span>
+                        <span className="text-[9px] text-gray-400">
+                          Isi bar hitam pinggiran dengan versi blur
+                        </span>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={Boolean(selectedClip.blurBackground)}
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          setClips((prev) =>
+                            prev.map((c) =>
+                              c.id === selectedClip.id ? { ...c, blurBackground: checked } : c
+                            )
+                          );
+                        }}
+                        className="accent-teal-400 w-4 h-4"
+                      />
+                    </label>
+                  )}
+
+                  {[
+                    { key: 'brightness' as const, label: 'Kecerahan', min: 0.5, max: 1.5 },
+                    { key: 'contrast' as const, label: 'Kontras', min: 0.5, max: 1.5 },
+                    { key: 'saturate' as const, label: 'Saturasi Warna', min: 0, max: 2 },
+                  ].map(({ key, label, min, max }) => {
+                    const currentVal = selectedClip.colorFilter?.[key] ?? 1;
+                    return (
+                      <div key={key}>
+                        <div className="flex justify-between text-[11px] text-gray-400 mb-0.5">
+                          <span>{label}:</span>
+                          <span className="text-teal-400 font-mono">
+                            {Math.round(currentVal * 100)}%
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          min={min}
+                          max={max}
+                          step={0.05}
+                          value={currentVal}
+                          onChange={(e) => {
+                            const val = parseFloat(e.target.value);
+                            setClips((prev) =>
+                              prev.map((c) =>
+                                c.id === selectedClip.id
+                                  ? {
+                                      ...c,
+                                      colorFilter: {
+                                        ...c.colorFilter,
+                                        [key]: val,
+                                      },
+                                    }
+                                  : c
+                              )
+                            );
+                          }}
+                          className="w-full accent-teal-400"
+                        />
+                      </div>
+                    );
+                  })}
+
+                  {clips.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setClips((prev) =>
+                          prev.map((c) => ({
+                            ...c,
+                            blurBackground:
+                              c.clipType === '3d' ? c.blurBackground : selectedClip.blurBackground,
+                            colorFilter: selectedClip.colorFilter
+                              ? { ...selectedClip.colorFilter }
+                              : undefined,
+                          }))
+                        );
+                      }}
+                      className="w-full py-1.5 px-2.5 bg-[#1f222c] hover:bg-[#272b38] text-teal-300 border border-teal-500/30 rounded-lg text-[11px] font-semibold transition-colors"
+                    >
+                      ✨ Terapkan Warna &amp; Blur ke Semua Klip ({clips.length})
+                    </button>
+                  )}
+                </div>
+
                 {/* Trim Start & End Sliders */}
                 <div className="bg-[#171820] p-3 rounded-xl border border-[#252834] space-y-3">
                   <span className="text-xs font-semibold text-gray-300 block">

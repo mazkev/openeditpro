@@ -12,7 +12,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import type { VideoClip, Subtitle, Watermark, Voiceover, AspectRatio, BackgroundMusic } from '../types/editor';
-import { getActiveKaraokeWordIndex } from '../types/editor';
+import { buildClipCssFilter, getActiveKaraokeWordIndex } from '../types/editor';
 import { formatTime } from '../utils/time';
 import { getActiveTransitionInfo, getCssTransitionStyles } from '../utils/transition';
 import { Scene3DRenderer } from '../utils/scene3d';
@@ -113,6 +113,16 @@ export const PreviewPlayer: React.FC<PreviewPlayerProps> = ({
   const slotBIsImage = activeTransition
     ? activeTransition.clipB.clipType === 'image'
     : false;
+  const slotAClip = activeTransition ? activeTransition.clipA : activeClip;
+  const slotBClip = activeTransition ? activeTransition.clipB : null;
+  const slotAFilter = buildClipCssFilter(slotAClip, isSharpenPreview, 'high');
+  const slotBFilter = buildClipCssFilter(slotBClip, isSharpenPreview, 'high');
+  const slotABlurBgUrl =
+    slotAClip?.blurBackground && (slotAClip.clipType === 'image' ? slotAClip.url : slotAClip.thumbnailUrl)
+      ? slotAClip.clipType === 'image'
+        ? slotAClip.url
+        : slotAClip.thumbnailUrl
+      : null;
 
   // Cleanup 3D renderers on unmount
   useEffect(() => {
@@ -443,14 +453,19 @@ export const PreviewPlayer: React.FC<PreviewPlayerProps> = ({
           {clips.length > 0 ? (
             <>
               <div className="relative w-full h-full flex items-center justify-center overflow-hidden">
+                {slotABlurBgUrl && (
+                  <img
+                    src={slotABlurBgUrl}
+                    alt=""
+                    className="absolute inset-0 w-full h-full object-cover scale-110 blur-2xl brightness-75 pointer-events-none"
+                  />
+                )}
                 <video
                   ref={videoRefA}
                   playsInline
                   className="absolute inset-0 w-full h-full object-contain pointer-events-none transition-[filter] duration-200"
                   style={{
-                    filter: isSharpenPreview
-                      ? 'contrast(1.16) saturate(1.08) brightness(1.02)'
-                      : 'none',
+                    filter: slotAFilter,
                     ...transitionStyles.styleA,
                     display: slotAIs3D || slotAIsImage ? 'none' : 'block',
                   }}
@@ -460,9 +475,7 @@ export const PreviewPlayer: React.FC<PreviewPlayerProps> = ({
                   alt=""
                   className="absolute inset-0 w-full h-full object-contain pointer-events-none transition-[filter] duration-200"
                   style={{
-                    filter: isSharpenPreview
-                      ? 'contrast(1.16) saturate(1.08) brightness(1.02)'
-                      : 'none',
+                    filter: slotAFilter,
                     ...transitionStyles.styleA,
                     display: slotAIsImage ? 'block' : 'none',
                   }}
@@ -471,6 +484,7 @@ export const PreviewPlayer: React.FC<PreviewPlayerProps> = ({
                   ref={canvas3dARef}
                   className="absolute inset-0 w-full h-full object-contain pointer-events-none"
                   style={{
+                    filter: slotAFilter,
                     ...transitionStyles.styleA,
                     display: slotAIs3D ? 'block' : 'none',
                   }}
@@ -480,9 +494,7 @@ export const PreviewPlayer: React.FC<PreviewPlayerProps> = ({
                   playsInline
                   className="absolute inset-0 w-full h-full object-contain pointer-events-none transition-[filter] duration-200"
                   style={{
-                    filter: isSharpenPreview
-                      ? 'contrast(1.16) saturate(1.08) brightness(1.02)'
-                      : 'none',
+                    filter: slotBFilter,
                     ...transitionStyles.styleB,
                     display: activeTransition && !slotBIs3D && !slotBIsImage ? 'block' : 'none',
                   }}
@@ -492,9 +504,7 @@ export const PreviewPlayer: React.FC<PreviewPlayerProps> = ({
                   alt=""
                   className="absolute inset-0 w-full h-full object-contain pointer-events-none transition-[filter] duration-200"
                   style={{
-                    filter: isSharpenPreview
-                      ? 'contrast(1.16) saturate(1.08) brightness(1.02)'
-                      : 'none',
+                    filter: slotBFilter,
                     ...transitionStyles.styleB,
                     display: activeTransition && slotBIsImage ? 'block' : 'none',
                   }}
