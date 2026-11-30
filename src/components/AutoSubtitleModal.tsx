@@ -9,9 +9,15 @@ import {
   AlertTriangle,
   FileText,
   Wand2,
+  Cpu,
+  Loader2,
 } from 'lucide-react';
 import type { VideoClip, Subtitle, Voiceover } from '../types/editor';
 import { formatTime } from '../utils/time';
+import {
+  transcribeInternalAudioWithWhisper,
+  type WhisperModelId,
+} from '../utils/whisperTranscribe';
 
 interface AutoSubtitleModalProps {
   isOpen: boolean;
@@ -36,7 +42,12 @@ const AutoSubtitleModalComponent: React.FC<AutoSubtitleModalProps> = ({
   onApplySubtitles,
   totalDuration,
 }) => {
-  const [activeMode, setActiveMode] = useState<'script' | 'mic'>('script');
+  const [activeMode, setActiveMode] = useState<'internal' | 'script' | 'mic'>('internal');
+  const [whisperModel, setWhisperModel] = useState<WhisperModelId>('Xenova/whisper-tiny');
+  const [isWhisperRunning, setIsWhisperRunning] = useState(false);
+  const [whisperProgress, setWhisperProgress] = useState(0);
+  const [whisperStatus, setWhisperStatus] = useState('');
+  const [whisperError, setWhisperError] = useState<string | null>(null);
   const [scriptText, setScriptText] = useState('');
   const [language, setLanguage] = useState<'id-ID' | 'en-US' | 'auto'>('id-ID');
   const [isListening, setIsListening] = useState(false);
@@ -231,6 +242,41 @@ const AutoSubtitleModalComponent: React.FC<AutoSubtitleModalProps> = ({
     }
   }, [clips, voiceovers, language, stopTranscription, totalDuration]);
 
+  const handleRunWhisper = async () => {
+    setWhisperError(null);
+    setIsWhisperRunning(true);
+    setWhisperProgress(2);
+    setWhisperStatus('Mempersiapkan audio internal...');
+    setTranscribedList([]);
+
+    try {
+      const segments = await transcribeInternalAudioWithWhisper({
+        clips,
+        voiceovers,
+        totalDuration,
+        language,
+        modelId: whisperModel,
+        onProgress: ({ status, progress }) => {
+          setWhisperStatus(status);
+          setWhisperProgress(progress);
+        },
+      });
+
+      if (segments.length === 0) {
+        setWhisperError('Audio terdengar, namun tidak ada ucapan yang terdeteksi.');
+      } else {
+        setTranscribedList(segments);
+        setStatusMessage(`Berhasil mentranskrip ${segments.length} segmen dari audio internal.`);
+      }
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : 'Gagal mentranskrip audio internal.';
+      setWhisperError(message);
+    } finally {
+      setIsWhisperRunning(false);
+    }
+  };
+
   const handleGenerateFromScript = () => {
     const rawLines = scriptText
       .split(/\r?\n/)
@@ -356,38 +402,139 @@ const AutoSubtitleModalComponent: React.FC<AutoSubtitleModalProps> = ({
         </div>
 
         {/* Mode Tabs */}
-        <div className="grid grid-cols-2 gap-2 p-1 bg-[#12131a] rounded-xl border border-[#252838] mb-3">
+        <div className="grid grid-cols-3 gap-1.5 p-1 bg-[#12131a] rounded-xl border border-[#252838] mb-3">
           <button
             type="button"
+            disabled={isWhisperRunning}
+            onClick={() => {
+              if (isListening) stopTranscription();
+              setActiveMode('internal');
+            }}
+            className={`py-2 px-2 rounded-lg text-[11px] font-bold flex items-center justify-center space-x-1 transition-all ${
+              activeMode === 'internal'
+                ? 'bg-teal-500 text-black shadow'
+                : 'text-gray-400 hover:text-gray-200'
+            }`}
+          >
+            <Cpu className="w-3.5 h-3.5 flex-shrink-0" />
+            <span>Audio Internal (AI)</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={isWhisperRunning}
             onClick={() => {
               if (isListening) stopTranscription();
               setActiveMode('script');
             }}
-            className={`py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center space-x-1.5 transition-all ${
+            className={`py-2 px-2 rounded-lg text-[11px] font-bold flex items-center justify-center space-x-1 transition-all ${
               activeMode === 'script'
                 ? 'bg-teal-500 text-black shadow'
                 : 'text-gray-400 hover:text-gray-200'
             }`}
           >
-            <FileText className="w-3.5 h-3.5" />
-            <span>Tempel Naskah (Auto-Sync)</span>
+            <FileText className="w-3.5 h-3.5 flex-shrink-0" />
+            <span>Tempel Naskah</span>
           </button>
 
           <button
             type="button"
+            disabled={isWhisperRunning}
             onClick={() => setActiveMode('mic')}
-            className={`py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center space-x-1.5 transition-all ${
+            className={`py-2 px-2 rounded-lg text-[11px] font-bold flex items-center justify-center space-x-1 transition-all ${
               activeMode === 'mic'
                 ? 'bg-teal-500 text-black shadow'
                 : 'text-gray-400 hover:text-gray-200'
             }`}
           >
-            <Mic className="w-3.5 h-3.5" />
-            <span>Dengar Mic / Speaker</span>
+            <Mic className="w-3.5 h-3.5 flex-shrink-0" />
+            <span>Mic Live</span>
           </button>
         </div>
 
-        {activeMode === 'script' ? (
+        {activeMode === 'internal' ? (
+          <div className="bg-[#12131a] p-3.5 rounded-xl border border-[#252838] mb-4 space-y-3">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <p className="text-xs font-bold text-gray-100 flex items-center space-x-1.5">
+                  <Cpu className="w-3.5 h-3.5 text-teal-400" />
+                  <span>Whisper AI Lokal (Baca Audio Video Langsung)</span>
+                </p>
+                <p className="text-[10px] text-gray-400 mt-0.5">
+                  Mengekstrak suara internal video &amp; voiceover tanpa mikrofon dan tanpa API key.
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="block text-[10px] text-gray-400 mb-1">Bahasa Audio</label>
+                <select
+                  value={language}
+                  onChange={(e) => setLanguage(e.target.value as 'id-ID' | 'en-US' | 'auto')}
+                  disabled={isWhisperRunning}
+                  className="w-full bg-[#1b1c26] border border-[#2e3146] text-gray-200 text-xs rounded-lg px-2.5 py-1.5 outline-none focus:border-teal-500"
+                >
+                  <option value="id-ID">🇮🇩 Bahasa Indonesia</option>
+                  <option value="en-US">🇺🇸 English</option>
+                  <option value="auto">🌐 Deteksi Otomatis</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[10px] text-gray-400 mb-1">Model Whisper</label>
+                <select
+                  value={whisperModel}
+                  onChange={(e) => setWhisperModel(e.target.value as WhisperModelId)}
+                  disabled={isWhisperRunning}
+                  className="w-full bg-[#1b1c26] border border-[#2e3146] text-gray-200 text-xs rounded-lg px-2.5 py-1.5 outline-none focus:border-teal-500"
+                >
+                  <option value="Xenova/whisper-tiny">⚡ Tiny (~40MB, Cepat)</option>
+                  <option value="Xenova/whisper-base">🎯 Base (~140MB, Lebih Akurat)</option>
+                </select>
+              </div>
+            </div>
+
+            {whisperError && (
+              <div className="p-2.5 bg-red-500/10 border border-red-500/30 rounded-lg text-[11px] text-red-300 flex items-start space-x-2">
+                <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0 mt-0.5" />
+                <span>{whisperError}</span>
+              </div>
+            )}
+
+            {isWhisperRunning ? (
+              <div className="space-y-1.5 pt-1">
+                <div className="flex items-center justify-between text-[11px] text-teal-300 font-medium">
+                  <span className="flex items-center space-x-1.5 truncate">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin flex-shrink-0" />
+                    <span className="truncate">{whisperStatus}</span>
+                  </span>
+                  <span className="font-mono flex-shrink-0">{whisperProgress}%</span>
+                </div>
+                <div className="w-full bg-[#1e202c] h-1.5 rounded-full overflow-hidden">
+                  <div
+                    className="bg-teal-400 h-full transition-all duration-300"
+                    style={{ width: `${whisperProgress}%` }}
+                  />
+                </div>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={handleRunWhisper}
+                disabled={clips.length === 0 && voiceovers.length === 0}
+                className={`w-full py-2.5 rounded-xl text-xs font-bold flex items-center justify-center space-x-1.5 transition-all ${
+                  clips.length === 0 && voiceovers.length === 0
+                    ? 'bg-gray-800 text-gray-500 cursor-not-allowed'
+                    : 'bg-gradient-to-r from-teal-400 to-cyan-500 hover:from-teal-300 hover:to-cyan-400 text-black shadow-md active:scale-95'
+                }`}
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>Transkrip Audio Internal Sekarang</span>
+              </button>
+            )}
+          </div>
+        ) : activeMode === 'script' ? (
           <div className="bg-[#12131a] p-3.5 rounded-xl border border-[#252838] mb-4 space-y-2.5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-gray-200">
