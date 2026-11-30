@@ -3272,6 +3272,8 @@ export class Scene3DRenderer {
   private partnerTex: THREE.CanvasTexture;
   private partner2DMesh: THREE.Mesh;
   private partner2DMat: THREE.MeshBasicMaterial;
+  private dioramaGroup: THREE.Group;
+  private dioramaFloats: THREE.Mesh[] = [];
   private rig: StickmanRig;
   private badgeMesh: THREE.Mesh;
   private currentBadgeText = '';
@@ -3436,6 +3438,59 @@ export class Scene3DRenderer {
     this.partner2DMesh.position.set(0.65, 0, 0.02);
     this.partner2DMesh.visible = false;
     this.scene.add(this.partner2DMesh);
+
+    // 2.5D Diorama Stage Platform & Floating Parallax Depth Accents
+    this.dioramaGroup = new THREE.Group();
+    this.dioramaGroup.visible = false;
+
+    const stageDiscGeo = new THREE.CylinderGeometry(1.48, 1.58, 0.08, 48);
+    const stageDiscMat = new THREE.MeshStandardMaterial({
+      color: 0xf1f5f9,
+      roughness: 0.7,
+      metalness: 0.08,
+    });
+    const stageDisc = new THREE.Mesh(stageDiscGeo, stageDiscMat);
+    stageDisc.position.set(0, -0.04, 0.28);
+    stageDisc.receiveShadow = true;
+    this.dioramaGroup.add(stageDisc);
+
+    const stageRimGeo = new THREE.TorusGeometry(1.5, 0.022, 12, 64);
+    const stageRimMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.85,
+    });
+    const stageRim = new THREE.Mesh(stageRimGeo, stageRimMat);
+    stageRim.rotation.x = Math.PI / 2;
+    stageRim.position.set(0, 0.005, 0.28);
+    this.dioramaGroup.add(stageRim);
+
+    const floatGeo1 = new THREE.OctahedronGeometry(0.11, 0);
+    const floatMat1 = new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      roughness: 0.3,
+      metalness: 0.2,
+      transparent: true,
+      opacity: 0.72,
+    });
+    const float1 = new THREE.Mesh(floatGeo1, floatMat1);
+    float1.position.set(-1.35, 1.65, -0.55);
+    this.dioramaGroup.add(float1);
+
+    const floatGeo2 = new THREE.TorusGeometry(0.12, 0.035, 10, 24);
+    const floatMat2 = new THREE.MeshStandardMaterial({
+      color: 0xfbbf24,
+      roughness: 0.3,
+      metalness: 0.2,
+      transparent: true,
+      opacity: 0.72,
+    });
+    const float2 = new THREE.Mesh(floatGeo2, floatMat2);
+    float2.position.set(1.4, 0.75, 0.55);
+    this.dioramaGroup.add(float2);
+
+    this.dioramaFloats = [float1, float2];
+    this.scene.add(this.dioramaGroup);
 
     // Procedural Stickman Rig (kept hidden in 2D cartoon mode)
     this.rig = buildStickmanRig('#f8fafc');
@@ -3602,7 +3657,21 @@ export class Scene3DRenderer {
       }
       case 'presenter':
       default: {
-        if (themeObj.isCartoon) {
+        if (config.diorama25d) {
+          // 2.5D Diorama Parallax Camera: elevated angle + smooth horizontal parallax drift
+          const px = Math.sin(timeSec * 0.72) * (isPortrait ? 0.22 : 0.36);
+          const py = Math.cos(timeSec * 0.55) * 0.06;
+          if (isPortrait) {
+            this.camera.position.set(px, 1.38 + py, 4.85);
+            lookTarget.set(0, 1.15, 0.25);
+          } else if (isSquare) {
+            this.camera.position.set(0.05 + px, 1.36 + py, 4.0);
+            lookTarget.set(0.05, 1.12, 0.25);
+          } else {
+            this.camera.position.set(0.12 + px, 1.34 + py, 3.6);
+            lookTarget.set(0.12, 1.08, 0.25);
+          }
+        } else if (themeObj.isCartoon) {
           if (isPortrait) {
             // 9:16 Portrait Framing: centered, generous horizontal margin, tall vertical headroom
             this.camera.position.set(0, 1.22, 4.75);
@@ -3627,6 +3696,22 @@ export class Scene3DRenderer {
       }
     }
     this.camera.lookAt(lookTarget);
+
+    // Toggle 2.5D Diorama stage & depth separation
+    const isDiorama = Boolean(config.diorama25d);
+    this.dioramaGroup.visible = isDiorama && config.mode !== 'glb';
+    if (isDiorama) {
+      this.backdropMesh.position.set(0, 1.35, -3.1);
+      this.backdropMesh.scale.set(1.32, 1.32, 1);
+      this.dioramaFloats.forEach((f, idx) => {
+        f.rotation.x = animTime * (0.7 + idx * 0.3);
+        f.rotation.y = animTime * (0.9 + idx * 0.2);
+        f.position.y += Math.sin(animTime * 2.2 + idx * 1.5) * 0.002;
+      });
+    } else {
+      this.backdropMesh.position.set(0, 1.35, -2.4);
+      this.backdropMesh.scale.set(1, 1, 1);
+    }
 
     if (config.mode === 'glb' && config.glbUrl && this.glbGroup) {
       this.rig.root.visible = false;
@@ -3764,6 +3849,8 @@ export class Scene3DRenderer {
           popScale = 1 + c3 * Math.pow(p - 1, 3) + c1 * Math.pow(p - 1, 2);
         }
 
+        const charZ = isDiorama ? 0.28 : 0.02;
+
         if (isDialogue) {
           this.partner2DMesh.visible = true;
           if (this.partnerCtx) {
@@ -3781,12 +3868,12 @@ export class Scene3DRenderer {
           }
           const charScale = popScale * (isPortrait ? 0.78 : 0.92);
           const xOffset = isPortrait ? 0.34 : 0.62;
-          this.stickman2DMesh.position.set(-xOffset, 0, 0.02);
+          this.stickman2DMesh.position.set(-xOffset, 0, charZ);
           this.stickman2DMesh.scale.set(charScale, charScale, 1);
           this.stickman2DMesh.rotation.z = 0;
 
           // Mirror partner horizontally so he faces Si Blangkon
-          this.partner2DMesh.position.set(xOffset, 0, 0.02);
+          this.partner2DMesh.position.set(xOffset, 0, charZ);
           this.partner2DMesh.scale.set(-charScale, charScale, 1);
           this.partner2DMesh.rotation.z = 0;
         } else {
@@ -3799,7 +3886,7 @@ export class Scene3DRenderer {
             else if (hasCustomBackdropImg) stickmanX = -0.52;
           }
 
-          this.stickman2DMesh.position.set(stickmanX, 0, 0.02);
+          this.stickman2DMesh.position.set(stickmanX, 0, charZ);
           this.stickman2DMesh.scale.set(popScale, popScale, 1);
           this.stickman2DMesh.rotation.z = 0;
         }
@@ -3807,19 +3894,20 @@ export class Scene3DRenderer {
 
       // Render Storytelling Prop (Custom Uploaded Image Card OR Built-in Procedural Prop)
       const isDialogueProp = Boolean(config.dialogueMode);
+      const propZ = isDiorama ? 0.62 : 0.15;
       const customPropImg = getCachedStoryImage(config.customPropImageUrl);
       if (customPropImg) {
         this.propMesh.visible = true;
         renderCustomPropImageCanvas(customPropImg, animTime, this.propCanvas);
         this.propTexture.needsUpdate = true;
         if (isDialogueProp) {
-          this.propMesh.position.set(0, isPortrait ? 1.88 : 1.62 + Math.sin(animTime * 2.5) * 0.025, 0.15);
+          this.propMesh.position.set(0, isPortrait ? 1.88 : 1.62 + Math.sin(animTime * 2.5) * 0.025, propZ);
           this.propMesh.scale.set(isPortrait ? 0.9 : 1.05, isPortrait ? 0.9 : 1.05, 1);
         } else if (isPortrait) {
-          this.propMesh.position.set(0.32, 1.88 + Math.sin(animTime * 2.5) * 0.025, 0.15);
+          this.propMesh.position.set(0.32, 1.88 + Math.sin(animTime * 2.5) * 0.025, propZ);
           this.propMesh.scale.set(1.02, 1.02, 1);
         } else {
-          this.propMesh.position.set(0.74, 1.28 + Math.sin(animTime * 2.5) * 0.03, 0.15);
+          this.propMesh.position.set(0.74, 1.28 + Math.sin(animTime * 2.5) * 0.03, propZ);
           this.propMesh.scale.set(1.42, 1.42, 1);
         }
         this.propMesh.lookAt(this.camera.position);
@@ -3841,26 +3929,26 @@ export class Scene3DRenderer {
 
           if (effectiveProp === 'comic-shock') {
             // Dynamic comic speed lines bursting behind the character!
-            this.propMesh.position.set(0, 1.15, -0.15);
+            this.propMesh.position.set(0, 1.15, isDiorama ? 0.05 : -0.15);
             const shockScale = isPortrait ? 1.55 : 2.15;
             this.propMesh.scale.set(shockScale, shockScale, 1);
           } else if (isDialogueProp) {
-            this.propMesh.position.set(0, (isPortrait ? 1.88 : 1.66) + Math.sin(animTime * 3.5) * 0.03, 0.15);
+            this.propMesh.position.set(0, (isPortrait ? 1.88 : 1.66) + Math.sin(animTime * 3.5) * 0.03, propZ);
             this.propMesh.scale.set(0.95, 0.95, 1);
           } else if (effectiveProp === 'thought-question' || effectiveProp === 'idea-bulb') {
             if (isPortrait) {
-              this.propMesh.position.set(0.38, 1.88 + Math.sin(animTime * 3.5) * 0.03, 0.15);
+              this.propMesh.position.set(0.38, 1.88 + Math.sin(animTime * 3.5) * 0.03, propZ);
               this.propMesh.scale.set(0.85, 0.85, 1);
             } else {
-              this.propMesh.position.set(0.68, 1.66 + Math.sin(animTime * 3.5) * 0.035, 0.15);
+              this.propMesh.position.set(0.68, 1.66 + Math.sin(animTime * 3.5) * 0.035, propZ);
               this.propMesh.scale.set(1.1, 1.1, 1);
             }
           } else {
             if (isPortrait) {
-              this.propMesh.position.set(0.4, 1.72 + Math.sin(animTime * 3.0) * 0.03, 0.15);
+              this.propMesh.position.set(0.4, 1.72 + Math.sin(animTime * 3.0) * 0.03, propZ);
               this.propMesh.scale.set(0.85, 0.85, 1);
             } else {
-              this.propMesh.position.set(0.76, 1.44 + Math.sin(animTime * 3.0) * 0.035, 0.15);
+              this.propMesh.position.set(0.76, 1.44 + Math.sin(animTime * 3.0) * 0.035, propZ);
               this.propMesh.scale.set(1.1, 1.1, 1);
             }
           }
@@ -3883,11 +3971,12 @@ export class Scene3DRenderer {
         mat.needsUpdate = true;
       }
       this.badgeMesh.visible = true;
+      const badgeZ = isDiorama ? 0.72 : 0;
       if (isPortraitBadge) {
-        this.badgeMesh.position.set(0, 2.38 + Math.sin(timeSec * 2.5) * 0.03, 0);
+        this.badgeMesh.position.set(0, 2.38 + Math.sin(timeSec * 2.5) * 0.03, badgeZ);
         this.badgeMesh.scale.set(0.85, 0.85, 1);
       } else {
-        this.badgeMesh.position.set(-0.08, 2.02 + Math.sin(timeSec * 2.5) * 0.03, 0);
+        this.badgeMesh.position.set(-0.08, 2.02 + Math.sin(timeSec * 2.5) * 0.03, badgeZ);
         this.badgeMesh.scale.set(0.95, 0.95, 1);
       }
       this.badgeMesh.lookAt(this.camera.position);

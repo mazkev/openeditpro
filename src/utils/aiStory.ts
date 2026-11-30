@@ -252,6 +252,7 @@ export interface FreeAiStoryboardOptions {
   includeSfx: boolean;
   enableKaraoke: boolean;
   includeAiImages: boolean;
+  diorama25d?: boolean;
   geminiApiKey?: string;
   onStatus?: (msg: string) => void;
 }
@@ -430,6 +431,15 @@ export async function generateFreeAiStoryboard(opts: FreeAiStoryboardOptions): P
       cursor += Math.max(0, dur - transOverlap);
     });
     base.sfxVoiceovers = sfxList;
+  }
+
+  if (opts.diorama25d) {
+    base.clips.forEach((c) => {
+      if (c.scene3d) {
+        c.scene3d.diorama25d = true;
+        c.thumbnailUrl = create3DClipThumbnail(c.scene3d);
+      }
+    });
   }
 
   opts.onStatus?.('');

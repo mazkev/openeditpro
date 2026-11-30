@@ -259,6 +259,7 @@ const SidebarComponent: React.FC<SidebarProps> = ({
   const [dialogueMode3d, setDialogueMode3d] = useState(false);
   const [partnerPose3d, setPartnerPose3d] = useState<StickmanPose>('think');
   const [activeSpeaker3d, setActiveSpeaker3d] = useState<'main' | 'partner' | 'both'>('main');
+  const [diorama25d3d, setDiorama25d3d] = useState(false);
   const [storyboardTopic, setStoryboardTopic] = useState('');
   const [storyboardDialogue, setStoryboardDialogue] = useState(true);
   const [storyboardSfx, setStoryboardSfx] = useState(true);
@@ -839,6 +840,7 @@ const SidebarComponent: React.FC<SidebarProps> = ({
         setDialogueMode3d(Boolean(s.dialogueMode));
         if (s.partnerPose) setPartnerPose3d(s.partnerPose);
         if (s.activeSpeaker) setActiveSpeaker3d(s.activeSpeaker);
+        setDiorama25d3d(Boolean(s.diorama25d));
         setDuration3d(dur);
       });
     }
@@ -1159,6 +1161,7 @@ const SidebarComponent: React.FC<SidebarProps> = ({
                       includeSfx: storyboardSfx,
                       enableKaraoke: storyboardKaraoke,
                       includeAiImages: storyboardIncludeAiImages,
+                      diorama25d: diorama25d3d,
                       geminiApiKey,
                       onStatus: (msg) => setStoryboardStatus(msg),
                     });
@@ -1637,6 +1640,53 @@ const SidebarComponent: React.FC<SidebarProps> = ({
                         </div>
                       </div>
                     </div>
+                  )}
+                </div>
+
+                {/* MODE 2.5D DIORAMA (PANGGUNG 3D + PARALLAX KAMERA) */}
+                <div className="bg-gradient-to-br from-sky-950/50 to-[#171820] p-2.5 rounded-xl border border-sky-500/35 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-sky-200 flex items-center space-x-1.5">
+                      <span>🧊</span>
+                      <span>Mode 2.5D Diorama (Ruang 3D)</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setDiorama25d3d((v) => !v)}
+                      className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border transition-all ${
+                        diorama25d3d
+                          ? 'bg-sky-400 text-slate-950 border-sky-300'
+                          : 'bg-[#12131a] text-gray-400 border-[#252834] hover:text-gray-200'
+                      }`}
+                    >
+                      {diorama25d3d ? 'Aktif ✓' : 'Nonaktif'}
+                    </button>
+                  </div>
+                  <p className="text-[10px] text-gray-300 leading-relaxed">
+                    Menambahkan panggung 3D, objek ruang melayang, lapisan kedalaman, dan kamera *parallax* sinematik ala video dokumenter.
+                  </p>
+                  {clips.some((c) => c.clipType === '3d') && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const nextVal = !diorama25d3d ? true : diorama25d3d;
+                        setDiorama25d3d(nextVal);
+                        setClips((prev) =>
+                          prev.map((c) => {
+                            if (c.clipType !== '3d' || !c.scene3d) return c;
+                            const updated = { ...c.scene3d, diorama25d: nextVal };
+                            return {
+                              ...c,
+                              scene3d: updated,
+                              thumbnailUrl: create3DClipThumbnail(updated),
+                            };
+                          })
+                        );
+                      }}
+                      className="w-full py-1.5 px-2 bg-sky-500/20 hover:bg-sky-500/30 text-sky-200 border border-sky-400/40 rounded-lg text-[10px] font-bold transition-colors"
+                    >
+                      ✨ Terapkan 2.5D Diorama ke Semua Adegan ({clips.filter((c) => c.clipType === '3d').length})
+                    </button>
                   )}
                 </div>
 
@@ -2213,6 +2263,7 @@ const SidebarComponent: React.FC<SidebarProps> = ({
                     dialogueMode: dialogueMode3d,
                     partnerPose: partnerPose3d,
                     activeSpeaker: activeSpeaker3d,
+                    diorama25d: diorama25d3d,
                     glbUrl: mode3d === 'glb' ? glbUrl3d : undefined,
                   };
                   const poseLabel =
@@ -2265,6 +2316,7 @@ const SidebarComponent: React.FC<SidebarProps> = ({
                       dialogueMode: dialogueMode3d,
                       partnerPose: partnerPose3d,
                       activeSpeaker: activeSpeaker3d,
+                      diorama25d: diorama25d3d,
                       glbUrl:
                         mode3d === 'glb'
                           ? glbUrl3d || selectedClip.scene3d?.glbUrl

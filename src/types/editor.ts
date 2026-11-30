@@ -179,6 +179,7 @@ export interface Scene3DConfig {
   dialogueMode?: boolean;
   partnerPose?: StickmanPose;
   activeSpeaker?: 'main' | 'partner' | 'both';
+  diorama25d?: boolean;
 }
 
 export const STORY_PROPS_3D: {
