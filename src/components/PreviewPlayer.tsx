@@ -48,6 +48,8 @@ export const PreviewPlayer: React.FC<PreviewPlayerProps> = ({
   const containerRef = useRef<HTMLDivElement>(null);
   const videoRefA = useRef<HTMLVideoElement>(null);
   const videoRefB = useRef<HTMLVideoElement>(null);
+  const imgRefA = useRef<HTMLImageElement>(null);
+  const imgRefB = useRef<HTMLImageElement>(null);
   const canvas3dARef = useRef<HTMLCanvasElement>(null);
   const canvas3dBRef = useRef<HTMLCanvasElement>(null);
   const renderer3dARef = useRef<Scene3DRenderer | null>(null);
@@ -104,6 +106,12 @@ export const PreviewPlayer: React.FC<PreviewPlayerProps> = ({
     : activeClip?.clipType === '3d' && Boolean(activeClip?.scene3d);
   const slotBIs3D = activeTransition
     ? activeTransition.clipB.clipType === '3d' && Boolean(activeTransition.clipB.scene3d)
+    : false;
+  const slotAIsImage = activeTransition
+    ? activeTransition.clipA.clipType === 'image'
+    : activeClip?.clipType === 'image';
+  const slotBIsImage = activeTransition
+    ? activeTransition.clipB.clipType === 'image'
     : false;
 
   // Cleanup 3D renderers on unmount
@@ -167,6 +175,11 @@ export const PreviewPlayer: React.FC<PreviewPlayerProps> = ({
       if (clipA.clipType === '3d' && clipA.scene3d) {
         if (videoA && !videoA.paused) videoA.pause();
         render3DSlot(renderer3dARef, canvas3dARef, clipA, timeInClipA - clipA.trimStart);
+      } else if (clipA.clipType === 'image') {
+        if (videoA && !videoA.paused) videoA.pause();
+        if (imgRefA.current && imgRefA.current.src !== clipA.url) {
+          imgRefA.current.src = clipA.url;
+        }
       } else if (videoA) {
         if (videoA.src !== clipA.url) {
           videoA.src = clipA.url;
@@ -188,6 +201,11 @@ export const PreviewPlayer: React.FC<PreviewPlayerProps> = ({
       if (clipB.clipType === '3d' && clipB.scene3d) {
         if (videoB && !videoB.paused) videoB.pause();
         render3DSlot(renderer3dBRef, canvas3dBRef, clipB, timeInClipB - clipB.trimStart);
+      } else if (clipB.clipType === 'image') {
+        if (videoB && !videoB.paused) videoB.pause();
+        if (imgRefB.current && imgRefB.current.src !== clipB.url) {
+          imgRefB.current.src = clipB.url;
+        }
       } else if (videoB) {
         if (videoB.src !== clipB.url) {
           videoB.src = clipB.url;
@@ -213,6 +231,11 @@ export const PreviewPlayer: React.FC<PreviewPlayerProps> = ({
       if (activeClip.clipType === '3d' && activeClip.scene3d) {
         if (videoA && !videoA.paused) videoA.pause();
         render3DSlot(renderer3dARef, canvas3dARef, activeClip, activeClipOffset);
+      } else if (activeClip.clipType === 'image') {
+        if (videoA && !videoA.paused) videoA.pause();
+        if (imgRefA.current && imgRefA.current.src !== activeClip.url) {
+          imgRefA.current.src = activeClip.url;
+        }
       } else if (videoA) {
         const targetClipTime = activeClip.trimStart + activeClipOffset;
 
@@ -429,7 +452,19 @@ export const PreviewPlayer: React.FC<PreviewPlayerProps> = ({
                       ? 'contrast(1.16) saturate(1.08) brightness(1.02)'
                       : 'none',
                     ...transitionStyles.styleA,
-                    display: slotAIs3D ? 'none' : 'block',
+                    display: slotAIs3D || slotAIsImage ? 'none' : 'block',
+                  }}
+                />
+                <img
+                  ref={imgRefA}
+                  alt=""
+                  className="absolute inset-0 w-full h-full object-contain pointer-events-none transition-[filter] duration-200"
+                  style={{
+                    filter: isSharpenPreview
+                      ? 'contrast(1.16) saturate(1.08) brightness(1.02)'
+                      : 'none',
+                    ...transitionStyles.styleA,
+                    display: slotAIsImage ? 'block' : 'none',
                   }}
                 />
                 <canvas
@@ -449,7 +484,19 @@ export const PreviewPlayer: React.FC<PreviewPlayerProps> = ({
                       ? 'contrast(1.16) saturate(1.08) brightness(1.02)'
                       : 'none',
                     ...transitionStyles.styleB,
-                    display: activeTransition && !slotBIs3D ? 'block' : 'none',
+                    display: activeTransition && !slotBIs3D && !slotBIsImage ? 'block' : 'none',
+                  }}
+                />
+                <img
+                  ref={imgRefB}
+                  alt=""
+                  className="absolute inset-0 w-full h-full object-contain pointer-events-none transition-[filter] duration-200"
+                  style={{
+                    filter: isSharpenPreview
+                      ? 'contrast(1.16) saturate(1.08) brightness(1.02)'
+                      : 'none',
+                    ...transitionStyles.styleB,
+                    display: activeTransition && slotBIsImage ? 'block' : 'none',
                   }}
                 />
                 <canvas

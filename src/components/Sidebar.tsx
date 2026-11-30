@@ -25,6 +25,7 @@ import {
   Disc,
   VolumeX,
   Box,
+  Image as ImageIcon,
 } from 'lucide-react';
 import type {
   VideoClip,
@@ -318,6 +319,9 @@ const SidebarComponent: React.FC<SidebarProps> = ({
   }, []);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const imageInputRef = useRef<HTMLInputElement>(null);
+  const [slideDuration, setSlideDuration] = useState<number>(4);
+  const [autoSlideTransition, setAutoSlideTransition] = useState<boolean>(true);
   const audioInputRef = useRef<HTMLInputElement>(null);
   const bgmUploadRef = useRef<HTMLInputElement>(null);
   const watermarkImgRef = useRef<HTMLInputElement>(null);
@@ -432,6 +436,39 @@ const SidebarComponent: React.FC<SidebarProps> = ({
       }
     }
     if (fileInputRef.current) fileInputRef.current.value = '';
+  };
+
+  // Handle Image Upload (Slideshow)
+  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+
+    const newImageClips: VideoClip[] = [];
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      if (!file.type.startsWith('image/')) continue;
+      const url = URL.createObjectURL(file);
+      newImageClips.push({
+        id: `img-clip-${Date.now()}-${i}-${Math.random().toString(36).substring(2, 7)}`,
+        name: file.name,
+        url,
+        duration: slideDuration,
+        trimStart: 0,
+        trimEnd: slideDuration,
+        thumbnailUrl: url,
+        volume: 0,
+        speed: 1,
+        clipType: 'image',
+        ...(autoSlideTransition ? { transition: { type: 'fade', duration: 0.5 } } : {}),
+      });
+    }
+
+    if (newImageClips.length > 0) {
+      setClips((prev) => [...prev, ...newImageClips]);
+      if (!selectedClipId) setSelectedClipId(newImageClips[0].id);
+    }
+
+    if (imageInputRef.current) imageInputRef.current.value = '';
   };
 
   // Handle Audio Upload
@@ -971,24 +1008,72 @@ const SidebarComponent: React.FC<SidebarProps> = ({
               <span className="text-xs text-gray-400 font-normal">{clips.length} klip</span>
             </h2>
 
-            {/* Upload Area */}
-            <div
-              onClick={() => fileInputRef.current?.click()}
-              className="border-2 border-dashed border-[#2f3242] hover:border-teal-500/70 bg-[#191b22] hover:bg-[#1f222c] rounded-xl p-5 flex flex-col items-center justify-center cursor-pointer transition-all mb-4 text-center group"
-            >
-              <div className="w-10 h-10 rounded-full bg-teal-500/10 group-hover:bg-teal-500/20 flex items-center justify-center text-teal-400 mb-2 transition-transform group-hover:scale-110">
-                <Upload className="w-5 h-5" />
+            {/* Upload Area: Video & Gambar Slideshow */}
+            <div className="grid grid-cols-2 gap-2 mb-3">
+              <div
+                onClick={() => fileInputRef.current?.click()}
+                className="border-2 border-dashed border-[#2f3242] hover:border-teal-500/70 bg-[#191b22] hover:bg-[#1f222c] rounded-xl p-3.5 flex flex-col items-center justify-center cursor-pointer transition-all text-center group"
+              >
+                <div className="w-9 h-9 rounded-full bg-teal-500/10 group-hover:bg-teal-500/20 flex items-center justify-center text-teal-400 mb-1.5 transition-transform group-hover:scale-110">
+                  <Upload className="w-4 h-4" />
+                </div>
+                <p className="text-[11px] font-semibold text-gray-200">Unggah Video</p>
+                <p className="text-[10px] text-gray-400 mt-0.5">MP4, WebM, MOV</p>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="video/*"
+                  multiple
+                  onChange={handleVideoUpload}
+                  className="hidden"
+                />
               </div>
-              <p className="text-xs font-semibold text-gray-200">Klik untuk Unggah Video</p>
-              <p className="text-[11px] text-gray-400 mt-1">Mendukung MP4, WebM, MOV, dsb.</p>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="video/*"
-                multiple
-                onChange={handleVideoUpload}
-                className="hidden"
-              />
+
+              <div
+                onClick={() => imageInputRef.current?.click()}
+                className="border-2 border-dashed border-[#2f3242] hover:border-amber-400/70 bg-[#191b22] hover:bg-[#1f222c] rounded-xl p-3.5 flex flex-col items-center justify-center cursor-pointer transition-all text-center group"
+              >
+                <div className="w-9 h-9 rounded-full bg-amber-500/10 group-hover:bg-amber-500/20 flex items-center justify-center text-amber-400 mb-1.5 transition-transform group-hover:scale-110">
+                  <ImageIcon className="w-4 h-4" />
+                </div>
+                <p className="text-[11px] font-semibold text-gray-200">Tambah Gambar</p>
+                <p className="text-[10px] text-gray-400 mt-0.5">JPG, PNG, WebP (Slideshow)</p>
+                <input
+                  ref={imageInputRef}
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  onChange={handleImageUpload}
+                  className="hidden"
+                />
+              </div>
+            </div>
+
+            {/* Slideshow Settings Bar */}
+            <div className="bg-[#171820] border border-[#252834] rounded-lg px-2.5 py-2 mb-3 flex items-center justify-between gap-2 text-[11px]">
+              <div className="flex items-center space-x-1.5">
+                <span className="text-gray-400">Durasi Slide:</span>
+                <select
+                  value={slideDuration}
+                  onChange={(e) => setSlideDuration(Number(e.target.value))}
+                  className="bg-[#12131a] border border-[#2e3146] text-gray-200 rounded px-1.5 py-0.5 text-[11px] outline-none focus:border-amber-400"
+                >
+                  <option value={2}>2 dtk</option>
+                  <option value={3}>3 dtk</option>
+                  <option value={4}>4 dtk</option>
+                  <option value={5}>5 dtk</option>
+                  <option value={8}>8 dtk</option>
+                </select>
+              </div>
+              <label className="flex items-center space-x-1.5 text-gray-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={autoSlideTransition}
+                  onChange={(e) => setAutoSlideTransition(e.target.checked)}
+                  className="accent-amber-400 rounded"
+                />
+                <span>Fade Otomatis</span>
+              </label>
             </div>
 
             {/* Video List */}

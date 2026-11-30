@@ -73,7 +73,7 @@ async function extractTimelineAudio(
 
     for (const clip of clips) {
       const clipDuration = Math.max(0, clip.trimEnd - clip.trimStart);
-      if (clip.url && clip.volume > 0 && clipDuration > 0.05) {
+      if (clip.url && clip.clipType !== 'image' && clip.volume > 0 && clipDuration > 0.05) {
         const samples = await decodeUrlToMono16k(audioCtx, clip.url, clip.trimStart, clipDuration);
         if (samples && samples.length > 0) {
           segments.push({ startTime: cursor, samples });

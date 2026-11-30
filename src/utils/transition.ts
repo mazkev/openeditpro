@@ -1,7 +1,11 @@
 import type { VideoSample } from 'mediabunny';
 import type { VideoClip, TransitionType, SharpenLevel } from '../types/editor';
 
-export type DrawableVideoFrame = HTMLVideoElement | VideoSample | HTMLCanvasElement;
+export type DrawableVideoFrame =
+  | HTMLVideoElement
+  | VideoSample
+  | HTMLCanvasElement
+  | HTMLImageElement;
 
 export interface ActiveTransitionInfo {
   cutIndex: number; // Index of clipA in clips array
@@ -222,18 +226,24 @@ export function drawSingleFrameToCanvas(
 
   const isVideoSample = 'displayWidth' in frame;
   const isCanvas = typeof HTMLCanvasElement !== 'undefined' && frame instanceof HTMLCanvasElement;
-  if (!isVideoSample && !isCanvas && (frame as HTMLVideoElement).readyState < 2) return;
+  const isImage = typeof HTMLImageElement !== 'undefined' && frame instanceof HTMLImageElement;
+  if (isImage && (!frame.complete || frame.naturalWidth === 0)) return;
+  if (!isVideoSample && !isCanvas && !isImage && (frame as HTMLVideoElement).readyState < 2) return;
 
   const vWidth = isVideoSample
     ? frame.displayWidth || 1280
     : isCanvas
       ? frame.width || 1280
-      : (frame as HTMLVideoElement).videoWidth || 1280;
+      : isImage
+        ? frame.naturalWidth || 1280
+        : (frame as HTMLVideoElement).videoWidth || 1280;
   const vHeight = isVideoSample
     ? frame.displayHeight || 720
     : isCanvas
       ? frame.height || 720
-      : (frame as HTMLVideoElement).videoHeight || 720;
+      : isImage
+        ? frame.naturalHeight || 720
+        : (frame as HTMLVideoElement).videoHeight || 720;
   const hRatio = width / vWidth;
   const vRatio = height / vHeight;
   const fitRatio = Math.min(hRatio, vRatio) * scale;

@@ -429,7 +429,7 @@ async function mixTimelineAudioBuffer(
   };
 
   for (const range of clipRanges) {
-    if (range.clip.clipType === '3d' || !range.clip.url) continue;
+    if (range.clip.clipType === '3d' || range.clip.clipType === 'image' || !range.clip.url) continue;
     const vol = range.clip.volume ?? 1;
     if (vol <= 0) continue;
     const decoded = await decodeUrl(range.clip.url);
@@ -495,6 +495,29 @@ async function mixTimelineAudioBuffer(
   }
 
   return offlineCtx.startRendering();
+}
+
+async function loadImageClipMap(clips: VideoClip[]): Promise<Map<string, HTMLImageElement>> {
+  const map = new Map<string, HTMLImageElement>();
+  const urls = Array.from(
+    new Set(clips.filter((c) => c.clipType === 'image' && c.url).map((c) => c.url))
+  );
+  await Promise.all(
+    urls.map(
+      (url) =>
+        new Promise<void>((resolve) => {
+          const img = new Image();
+          img.crossOrigin = 'anonymous';
+          img.onload = () => {
+            map.set(url, img);
+            resolve();
+          };
+          img.onerror = () => resolve();
+          img.src = url;
+        })
+    )
+  );
+  return map;
 }
 
 /**
@@ -575,8 +598,11 @@ async function exportWithMediabunny(
   }
 
   const readers = clips.map((c) =>
-    c.clipType === '3d' || !c.url ? null : new ClipFrameReader(c.url, c.trimStart, c.trimEnd)
+    c.clipType === '3d' || c.clipType === 'image' || !c.url
+      ? null
+      : new ClipFrameReader(c.url, c.trimStart, c.trimEnd)
   );
+  const imageClipMap = await loadImageClipMap(clips);
   const has3DClips = clips.some((c) => c.clipType === '3d' && c.scene3d);
   if (has3DClips) {
     await ensureStickmanLoaded();
@@ -611,6 +637,9 @@ async function exportWithMediabunny(
         globalTime !== undefined ? getVoiceoverMouthOpenAt(voiceovers, globalTime) : null;
       r.renderAt(Math.max(0, clipTime - clip.trimStart), dur, clip.scene3d, { mouthOpen });
       return r.getCanvas();
+    }
+    if (clip.clipType === 'image' && clip.url) {
+      return imageClipMap.get(clip.url) ?? null;
     }
     const reader = readers[clipIdx];
     return reader ? reader.getFrameAt(clipTime) : null;
@@ -801,11 +830,12 @@ async function exportWithMediaRecorder(
       await Promise.all(storyUrls.map((u) => ensureStoryImageLoaded(u)));
     }
   }
+  const imageClipMap = await loadImageClipMap(clips);
   const scene3dA = has3DClips ? new Scene3DRenderer(width, height) : null;
   const scene3dB = has3DClips ? new Scene3DRenderer(width, height) : null;
 
   for (let i = 0; i < clips.length; i++) {
-    if (clips[i].clipType === '3d' || !clips[i].url) {
+    if (clips[i].clipType === '3d' || clips[i].clipType === 'image' || !clips[i].url) {
       if (clips[i].scene3d?.mode === 'glb' && clips[i].scene3d?.glbUrl) {
         await scene3dA?.ensureGlbLoaded(clips[i].scene3d!.glbUrl!);
         await scene3dB?.ensureGlbLoaded(clips[i].scene3d!.glbUrl!);
@@ -1018,6 +1048,9 @@ async function exportWithMediaRecorder(
           const dur = Math.max(0.1, clip.trimEnd - clip.trimStart);
           r.renderAt(Math.max(0, expectedTime - clip.trimStart), dur, clip.scene3d);
           return r.getCanvas();
+        }
+        if (clip.clipType === 'image' && clip.url) {
+          return imageClipMap.get(clip.url) ?? null;
         }
         const vEl = videoElements[clipIdx];
         if (!vEl) return null;

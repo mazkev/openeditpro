@@ -481,7 +481,7 @@ export interface VideoClip {
   volume: number; // 0 to 1
   speed: number; // 1.0 default
   transition?: VideoTransition; // Transition applied into the next clip on timeline
-  clipType?: 'video' | '3d';
+  clipType?: 'video' | '3d' | 'image';
   scene3d?: Scene3DConfig;
 }
 
