@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { Upload, Trash2, Image as ImageIcon } from 'lucide-react';
+import { Upload, Trash2, Image as ImageIcon, Sparkles } from 'lucide-react';
 import type { KenBurnsMotion, VideoClip } from '../../types/editor';
 import { formatTime } from '../../utils/time';
 import { processVideoFile } from '../../utils/media';
@@ -11,6 +11,7 @@ interface MediaTabProps {
   setClips: React.Dispatch<React.SetStateAction<VideoClip[]>>;
   selectedClipId: string | null;
   setSelectedClipId: (id: string | null) => void;
+  onOpenSceneGenerator?: () => void;
 }
 
 export const MediaTab: React.FC<MediaTabProps> = ({
@@ -18,6 +19,7 @@ export const MediaTab: React.FC<MediaTabProps> = ({
   setClips,
   selectedClipId,
   setSelectedClipId,
+  onOpenSceneGenerator,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
@@ -96,6 +98,17 @@ export const MediaTab: React.FC<MediaTabProps> = ({
         <span>Ambil &amp; Kelola Video</span>
         <span className="text-xs text-gray-400 font-normal">{clips.length} klip</span>
       </h2>
+
+      {onOpenSceneGenerator && (
+        <button
+          type="button"
+          onClick={onOpenSceneGenerator}
+          className="w-full mb-3 py-2 px-3 rounded-xl bg-gradient-to-r from-cyan-500/15 to-teal-500/15 hover:from-cyan-500/25 hover:to-teal-500/25 border border-cyan-500/40 text-cyan-200 text-[11px] font-bold flex items-center justify-center space-x-1.5 transition-all"
+        >
+          <Sparkles className="w-3.5 h-3.5 text-cyan-300" />
+          <span>Scene Generator (Naskah → Animasi &amp; Slide)</span>
+        </button>
+      )}
 
       {/* Upload Area: Video & Gambar Slideshow */}
       <div className="grid grid-cols-2 gap-2 mb-3">

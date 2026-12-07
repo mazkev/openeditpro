@@ -7,6 +7,7 @@ import { Timeline } from './components/Timeline';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import type { VideoClip, Subtitle, Watermark, Voiceover, AspectRatio, BackgroundMusic, ExportConfig } from './types/editor';
 import type { ExportProgress } from './utils/exportVideo';
+import type { SceneGeneratorResult } from './components/SceneGeneratorModal';
 import { createSampleVideo } from './utils/media';
 import { collectActiveBlobUrls, revokeUnusedBlobUrls } from './utils/blobUrlManager';
 
@@ -15,6 +16,9 @@ const ExportModal = lazy(() =>
 );
 const AutoSubtitleModal = lazy(() =>
   import('./components/AutoSubtitleModal').then((m) => ({ default: m.AutoSubtitleModal }))
+);
+const SceneGeneratorModal = lazy(() =>
+  import('./components/SceneGeneratorModal').then((m) => ({ default: m.SceneGeneratorModal }))
 );
 
 export function App() {
@@ -60,6 +64,7 @@ export function App() {
   const [exportedBlob, setExportedBlob] = useState<Blob | null>(null);
   const [isExportModalOpen, setIsExportModalOpen] = useState<boolean>(false);
   const [isAutoSubtitleModalOpen, setIsAutoSubtitleModalOpen] = useState<boolean>(false);
+  const [isSceneGeneratorOpen, setIsSceneGeneratorOpen] = useState<boolean>(false);
 
   // Calculate Total Timeline Duration
   const totalDuration = clips.reduce((acc, c) => acc + Math.max(0, c.trimEnd - c.trimStart), 0);
@@ -301,6 +306,45 @@ export function App() {
   const handleCloseExport = useCallback(() => setIsExportModalOpen(false), []);
   const handleOpenAutoSubtitle = useCallback(() => setIsAutoSubtitleModalOpen(true), []);
   const handleCloseAutoSubtitle = useCallback(() => setIsAutoSubtitleModalOpen(false), []);
+  const handleOpenSceneGenerator = useCallback(() => setIsSceneGeneratorOpen(true), []);
+  const handleCloseSceneGenerator = useCallback(() => setIsSceneGeneratorOpen(false), []);
+  const handleApplyGeneratedScenes = useCallback(
+    (result: SceneGeneratorResult) => {
+      if (result.clips.length === 0) return;
+      setIsPlaying(false);
+      if (result.replaceExisting) {
+        setClips(result.clips);
+        setSelectedClipId(result.clips[0].id);
+        setSubtitles(result.subtitles);
+        setVoiceovers(result.voiceovers);
+        setCurrentTime(0);
+      } else {
+        const offset = totalDuration;
+        setClips((prev) => [...prev, ...result.clips]);
+        setSelectedClipId(result.clips[0].id);
+        if (result.subtitles.length > 0) {
+          setSubtitles((prev) => [
+            ...prev,
+            ...result.subtitles.map((s) => ({
+              ...s,
+              startTime: parseFloat((s.startTime + offset).toFixed(2)),
+              endTime: parseFloat((s.endTime + offset).toFixed(2)),
+            })),
+          ]);
+        }
+        if (result.voiceovers.length > 0) {
+          setVoiceovers((prev) => [
+            ...prev,
+            ...result.voiceovers.map((v) => ({
+              ...v,
+              startTime: parseFloat((v.startTime + offset).toFixed(2)),
+            })),
+          ]);
+        }
+      }
+    },
+    [totalDuration]
+  );
   const handleApplySubtitles = useCallback((newSubs: Subtitle[]) => {
     setSubtitles((prev) => [...prev, ...newSubs]);
   }, []);
@@ -418,6 +462,7 @@ export function App() {
           totalDuration={totalDuration}
           onSplitClip={handleSplitClip}
           onOpenAutoSubtitle={handleOpenAutoSubtitle}
+          onOpenSceneGenerator={handleOpenSceneGenerator}
           bgm={bgm}
           setBgm={setBgm}
           activeTab={sidebarTab}
@@ -500,6 +545,17 @@ export function App() {
             voiceovers={voiceovers}
             onApplySubtitles={handleApplySubtitles}
             totalDuration={totalDuration}
+          />
+        </Suspense>
+      )}
+
+      {/* Scene Generator Modal (Lazy-loaded) */}
+      {isSceneGeneratorOpen && (
+        <Suspense fallback={null}>
+          <SceneGeneratorModal
+            isOpen={isSceneGeneratorOpen}
+            onClose={handleCloseSceneGenerator}
+            onApplyScenes={handleApplyGeneratedScenes}
           />
         </Suspense>
       )}

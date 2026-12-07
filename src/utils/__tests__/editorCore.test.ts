@@ -11,6 +11,7 @@ import { getActiveTransitionInfo } from '../transition';
 import { collectActiveBlobUrls, revokeUnusedBlobUrls } from '../blobUrlManager';
 import { formatTime } from '../time';
 import { formatSrtTimestamp, generateSrtContent } from '../srt';
+import { buildTimelineFromSceneDrafts, parseScriptToScenes } from '../sceneGenerator';
 
 const makeClip = (overrides: Partial<VideoClip> = {}): VideoClip => ({
   id: 'c1',
@@ -188,5 +189,44 @@ describe('SRT export', () => {
     expect(srt).toBe(
       '1\n00:00:00,500 --> 00:00:02,500\nBaris pertama\n\n2\n00:00:03,500 --> 00:00:06,000\nBaris kedua'
     );
+  });
+});
+
+describe('sceneGenerator', () => {
+  it('splits script into scenes with smart pose, prop, and alternating mixed visual styles', () => {
+    const script =
+      'Tahukah kamu kenapa uang bisa terus tumbuh? Ternyata tips investasi ini sangat luar biasa!';
+    const drafts = parseScriptToScenes(script, 'mixed');
+
+    expect(drafts).toHaveLength(2);
+    expect(drafts[0].visualStyle).toBe('diorama-25d');
+    expect(drafts[0].pose).toBe('wave');
+    expect(drafts[0].prop).toBe('money-gold');
+    expect(drafts[1].visualStyle).toBe('slideshow-kenburns');
+    expect(drafts[1].pose).toBe('shock');
+    expect(drafts[1].prop).toBe('money-gold');
+  });
+
+  it('builds image slideshow clips, 2.5D diorama clips, and synced karaoke subtitles', () => {
+    const drafts = parseScriptToScenes(
+      'Halo dunia! Mari belajar sejarah nusantara bersama.',
+      'mixed'
+    );
+    const { clips, subtitles } = buildTimelineFromSceneDrafts(drafts, {
+      useAiBackdropImages: false,
+      createSubtitles: true,
+    });
+
+    expect(clips).toHaveLength(2);
+    expect(clips[0].clipType).toBe('3d');
+    expect(clips[0].scene3d?.diorama25d).toBe(true);
+    expect(clips[1].clipType).toBe('image');
+    expect(clips[1].blurBackground).toBe(true);
+    expect(clips[1].kenBurns).toBe('pan-right');
+
+    expect(subtitles).toHaveLength(2);
+    expect(subtitles[0].startTime).toBe(0);
+    expect(subtitles[0].karaokeHighlight).toBe(true);
+    expect(subtitles[1].startTime).toBeCloseTo(clips[0].duration, 2);
   });
 });

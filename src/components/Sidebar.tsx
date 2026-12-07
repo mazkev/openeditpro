@@ -185,6 +185,7 @@ interface SidebarProps {
   totalDuration?: number;
   onSplitClip: (clipId: string, splitTime: number) => void;
   onOpenAutoSubtitle: () => void;
+  onOpenSceneGenerator?: () => void;
   bgm?: BackgroundMusic | null;
   setBgm?: React.Dispatch<React.SetStateAction<BackgroundMusic | null>>;
   activeTab?: TabType;
@@ -222,6 +223,7 @@ const SidebarComponent: React.FC<SidebarProps> = ({
   totalDuration = 0,
   onSplitClip,
   onOpenAutoSubtitle,
+  onOpenSceneGenerator,
   bgm,
   setBgm,
   activeTab: controlledActiveTab,
@@ -929,6 +931,7 @@ const SidebarComponent: React.FC<SidebarProps> = ({
             setClips={setClips}
             selectedClipId={selectedClipId}
             setSelectedClipId={setSelectedClipId}
+            onOpenSceneGenerator={onOpenSceneGenerator}
           />
         )}
 
@@ -949,6 +952,17 @@ const SidebarComponent: React.FC<SidebarProps> = ({
                 Animasi 2D Si Stickman Blangkon khas konten fakta unik & edukasi, lengkap dengan ilustrasi objek cerita dan balon kata.
               </p>
             </div>
+
+            {onOpenSceneGenerator && (
+              <button
+                type="button"
+                onClick={onOpenSceneGenerator}
+                className="w-full py-2.5 px-3 rounded-xl bg-gradient-to-r from-cyan-500/20 to-teal-500/20 hover:from-cyan-500/30 hover:to-teal-500/30 border border-cyan-400/50 text-cyan-200 text-xs font-bold flex items-center justify-center space-x-2 shadow-md transition-all active:scale-[0.98]"
+              >
+                <Sparkles className="w-4 h-4 text-cyan-300" />
+                <span>✨ Buka Scene Generator (Naskah → Multi-Scene)</span>
+              </button>
+            )}
 
             {/* STORYBOARD OTOMATIS DARI 1 TOPIK */}
             <div className="bg-gradient-to-br from-indigo-950/60 via-[#151c2c] to-emerald-950/40 p-3 rounded-xl border border-indigo-400/40 shadow-md space-y-2">
