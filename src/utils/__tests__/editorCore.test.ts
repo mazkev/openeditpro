@@ -1,0 +1,154 @@
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import {
+  buildClipCssFilter,
+  getActiveKaraokeWordIndex,
+  type VideoClip,
+  type Voiceover,
+  type Watermark,
+} from '../../types/editor';
+import { getActiveTransitionInfo } from '../transition';
+import { collectActiveBlobUrls, revokeUnusedBlobUrls } from '../blobUrlManager';
+import { formatTime } from '../time';
+
+const makeClip = (overrides: Partial<VideoClip> = {}): VideoClip => ({
+  id: 'c1',
+  name: 'clip.mp4',
+  url: 'blob:http://localhost/clip-1',
+  duration: 5,
+  trimStart: 0,
+  trimEnd: 5,
+  volume: 1,
+  speed: 1,
+  ...overrides,
+});
+
+describe('buildClipCssFilter', () => {
+  it('returns "none" when clip has no colorFilter and sharpen is off', () => {
+    expect(buildClipCssFilter(makeClip(), false)).toBe('none');
+  });
+
+  it('combines brightness, contrast, saturate and subtle sharpen', () => {
+    const clip = makeClip({
+      colorFilter: { brightness: 1.2, contrast: 0.9, saturate: 1.5 },
+    });
+    expect(buildClipCssFilter(clip, true, 'subtle')).toBe(
+      'brightness(1.20) contrast(0.90) saturate(1.50) contrast(1.09) saturate(1.04) brightness(1.01)'
+    );
+  });
+
+  it('skips sharpen for 3D clips while preserving custom colorFilter', () => {
+    const clip = makeClip({
+      clipType: '3d',
+      colorFilter: { brightness: 1.1 },
+    });
+    expect(buildClipCssFilter(clip, true, 'high')).toBe('brightness(1.10)');
+  });
+});
+
+describe('getActiveKaraokeWordIndex', () => {
+  const words = ['Halo', 'dunia', 'video'];
+
+  it('returns 0 at start progress and last word index near end progress', () => {
+    expect(getActiveKaraokeWordIndex(words, 0)).toBe(0);
+    expect(getActiveKaraokeWordIndex(words, 0.99)).toBe(2);
+  });
+
+  it('advances smoothly across words in the middle of progress', () => {
+    expect(getActiveKaraokeWordIndex(words, 0.5)).toBe(1);
+  });
+});
+
+describe('getActiveTransitionInfo', () => {
+  it('returns null when fewer than 2 clips exist', () => {
+    expect(getActiveTransitionInfo([makeClip()], 2.5)).toBeNull();
+  });
+
+  it('returns null when transition type is none', () => {
+    const c1 = makeClip({ id: 'c1', transition: { type: 'none', duration: 0.5 } });
+    const c2 = makeClip({ id: 'c2' });
+    expect(getActiveTransitionInfo([c1, c2], 5.0)).toBeNull();
+  });
+
+  it('detects active transition window and computes progress around cutTime', () => {
+    const c1 = makeClip({ id: 'c1', trimEnd: 5, transition: { type: 'fade', duration: 1.0 } });
+    const c2 = makeClip({ id: 'c2', trimEnd: 5 });
+
+    // Window is [4.5, 5.5]
+    expect(getActiveTransitionInfo([c1, c2], 4.0)).toBeNull();
+    const mid = getActiveTransitionInfo([c1, c2], 5.0);
+    expect(mid).not.toBeNull();
+    expect(mid?.type).toBe('fade');
+    expect(mid?.progress).toBeCloseTo(0.5, 4);
+    expect(mid?.cutIndex).toBe(0);
+  });
+});
+
+describe('blobUrlManager', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('collects only blob: URLs across clips, voiceovers, bgm, and watermark', () => {
+    const clips = [
+      makeClip({
+        url: 'blob:http://localhost/video-a',
+        thumbnailUrl: 'data:image/png;base64,abc',
+      }),
+      makeClip({
+        id: 'c2',
+        url: '',
+        clipType: '3d',
+        scene3d: {
+          mode: 'glb',
+          pose: 'explain',
+          characterColor: '#fff',
+          stageTheme: 'paper-sketch',
+          cameraPreset: 'presenter',
+          animationSpeed: 1,
+          glbUrl: 'blob:http://localhost/model.glb',
+          customBackdropImageUrl: 'blob:http://localhost/bg.png',
+        },
+      }),
+    ];
+    const voiceovers: Voiceover[] = [
+      { id: 'v1', name: 'vo', url: 'blob:http://localhost/vo.mp3', duration: 3, startTime: 0, volume: 1 },
+    ];
+    const watermark: Watermark = {
+      enabled: true,
+      type: 'image',
+      text: '',
+      imageUrl: 'blob:http://localhost/logo.png',
+      position: 'top-right',
+      opacity: 1,
+      scale: 1,
+      color: '#fff',
+    };
+
+    const set = collectActiveBlobUrls(clips, voiceovers, null, watermark);
+    expect(set.size).toBe(5);
+    expect(set.has('blob:http://localhost/video-a')).toBe(true);
+    expect(set.has('blob:http://localhost/model.glb')).toBe(true);
+    expect(set.has('blob:http://localhost/bg.png')).toBe(true);
+    expect(set.has('blob:http://localhost/vo.mp3')).toBe(true);
+    expect(set.has('blob:http://localhost/logo.png')).toBe(true);
+  });
+
+  it('revokes only unreferenced URLs while preserving shared URLs (e.g. split clips)', () => {
+    const revokeSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    const prev = new Set(['blob:http://localhost/shared', 'blob:http://localhost/deleted']);
+    const curr = new Set(['blob:http://localhost/shared']);
+
+    const count = revokeUnusedBlobUrls(prev, curr);
+    expect(count).toBe(1);
+    expect(revokeSpy).toHaveBeenCalledTimes(1);
+    expect(revokeSpy).toHaveBeenCalledWith('blob:http://localhost/deleted');
+  });
+});
+
+describe('formatTime', () => {
+  it('formats seconds into MM:SS and optional milliseconds', () => {
+    expect(formatTime(0)).toBe('00:00');
+    expect(formatTime(65)).toBe('01:05');
+    expect(formatTime(12.5, true)).toBe('00:12.50');
+  });
+});
