@@ -476,6 +476,8 @@ export interface ClipColorFilter {
   saturate?: number; // 1.0 default (0.0 - 2.0)
 }
 
+export type KenBurnsMotion = 'none' | 'zoom-in' | 'zoom-out' | 'pan-left' | 'pan-right';
+
 export interface VideoClip {
   id: string;
   name: string;
@@ -491,6 +493,33 @@ export interface VideoClip {
   scene3d?: Scene3DConfig;
   blurBackground?: boolean;
   colorFilter?: ClipColorFilter;
+  kenBurns?: KenBurnsMotion;
+}
+
+/**
+ * Computes normalized scale and translation offsets for Ken Burns slideshow motion.
+ */
+export function getKenBurnsTransform(
+  motion: KenBurnsMotion | undefined,
+  progress: number
+): { scale: number; offsetXNorm: number; offsetYNorm: number } {
+  if (!motion || motion === 'none') {
+    return { scale: 1, offsetXNorm: 0, offsetYNorm: 0 };
+  }
+  const p = Math.max(0, Math.min(1, Number.isFinite(progress) ? progress : 0));
+
+  switch (motion) {
+    case 'zoom-in':
+      return { scale: 1 + 0.15 * p, offsetXNorm: 0, offsetYNorm: 0 };
+    case 'zoom-out':
+      return { scale: 1.15 - 0.15 * p, offsetXNorm: 0, offsetYNorm: 0 };
+    case 'pan-left':
+      return { scale: 1.12, offsetXNorm: 0.04 - 0.08 * p, offsetYNorm: 0 };
+    case 'pan-right':
+      return { scale: 1.12, offsetXNorm: -0.04 + 0.08 * p, offsetYNorm: 0 };
+    default:
+      return { scale: 1, offsetXNorm: 0, offsetYNorm: 0 };
+  }
 }
 
 /**

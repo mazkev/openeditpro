@@ -24,6 +24,7 @@ import {
   Check,
   VolumeX,
   Box,
+  Download,
 } from 'lucide-react';
 import type {
   VideoClip,
@@ -32,6 +33,7 @@ import type {
   Voiceover,
   BackgroundMusic,
   TransitionType,
+  KenBurnsMotion,
   StickmanPose,
   StickmanCharacterStyle,
   SarungPattern,
@@ -64,6 +66,7 @@ import { MediaTab } from './sidebar/MediaTab';
 import { WatermarkTab } from './sidebar/WatermarkTab';
 import { MusicTab } from './sidebar/MusicTab';
 import { formatTime } from '../utils/time';
+import { downloadSrtFile } from '../utils/srt';
 import { processAudioFile } from '../utils/media';
 import {
   AVAILABLE_VOICES,
@@ -2373,6 +2376,7 @@ const SidebarComponent: React.FC<SidebarProps> = ({
                               ? {
                                   ...c,
                                   blurBackground: false,
+                                  kenBurns: 'none',
                                   colorFilter: { brightness: 1, contrast: 1, saturate: 1 },
                                 }
                               : c
@@ -2386,29 +2390,55 @@ const SidebarComponent: React.FC<SidebarProps> = ({
                   </div>
 
                   {selectedClip.clipType !== '3d' && (
-                    <label className="flex items-center justify-between bg-[#12131a] px-2.5 py-2 rounded-lg border border-[#252834] cursor-pointer">
-                      <div>
-                        <span className="text-[11px] font-medium text-gray-200 block">
-                          Blur Background
+                    <>
+                      <label className="flex items-center justify-between bg-[#12131a] px-2.5 py-2 rounded-lg border border-[#252834] cursor-pointer">
+                        <div>
+                          <span className="text-[11px] font-medium text-gray-200 block">
+                            Blur Background
+                          </span>
+                          <span className="text-[9px] text-gray-400">
+                            Isi bar hitam pinggiran dengan versi blur
+                          </span>
+                        </div>
+                        <input
+                          type="checkbox"
+                          checked={Boolean(selectedClip.blurBackground)}
+                          onChange={(e) => {
+                            const checked = e.target.checked;
+                            setClips((prev) =>
+                              prev.map((c) =>
+                                c.id === selectedClip.id ? { ...c, blurBackground: checked } : c
+                              )
+                            );
+                          }}
+                          className="accent-teal-400 w-4 h-4"
+                        />
+                      </label>
+
+                      <div className="flex items-center justify-between bg-[#12131a] px-2.5 py-2 rounded-lg border border-[#252834] gap-2">
+                        <span className="text-[11px] font-medium text-gray-200">
+                          Gerak Slide (Ken Burns)
                         </span>
-                        <span className="text-[9px] text-gray-400">
-                          Isi bar hitam pinggiran dengan versi blur
-                        </span>
+                        <select
+                          value={selectedClip.kenBurns || 'none'}
+                          onChange={(e) => {
+                            const val = e.target.value as KenBurnsMotion;
+                            setClips((prev) =>
+                              prev.map((c) =>
+                                c.id === selectedClip.id ? { ...c, kenBurns: val } : c
+                              )
+                            );
+                          }}
+                          className="bg-[#1b1c26] border border-[#2e3146] text-gray-200 rounded px-2 py-1 text-[11px] outline-none focus:border-teal-400"
+                        >
+                          <option value="none">Diam</option>
+                          <option value="zoom-in">Zoom In</option>
+                          <option value="zoom-out">Zoom Out</option>
+                          <option value="pan-left">Pan Kiri</option>
+                          <option value="pan-right">Pan Kanan</option>
+                        </select>
                       </div>
-                      <input
-                        type="checkbox"
-                        checked={Boolean(selectedClip.blurBackground)}
-                        onChange={(e) => {
-                          const checked = e.target.checked;
-                          setClips((prev) =>
-                            prev.map((c) =>
-                              c.id === selectedClip.id ? { ...c, blurBackground: checked } : c
-                            )
-                          );
-                        }}
-                        className="accent-teal-400 w-4 h-4"
-                      />
-                    </label>
+                    </>
                   )}
 
                   {[
@@ -3028,19 +3058,30 @@ const SidebarComponent: React.FC<SidebarProps> = ({
               <h2 className="text-sm font-bold text-gray-200">Subtitle & Teks</h2>
               <div className="flex items-center space-x-1.5">
                 {subtitles.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (window.confirm(`Hapus SEMUA (${subtitles.length}) baris subtitle?`)) {
-                        setSubtitles([]);
-                      }
-                    }}
-                    className="flex items-center space-x-1 px-2 py-1 bg-red-500/15 hover:bg-red-500/25 text-red-300 text-xs rounded-lg border border-red-500/40 transition-colors font-medium"
-                    title="Hapus semua baris subtitle sekaligus"
-                  >
-                    <Trash2 className="w-3.5 h-3.5 text-red-400" />
-                    <span>Hapus Semua ({subtitles.length})</span>
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => downloadSrtFile(subtitles, 'subtitle-openedit.srt')}
+                      className="flex items-center space-x-1 px-2 py-1 bg-teal-500/15 hover:bg-teal-500/25 text-teal-300 text-xs rounded-lg border border-teal-500/40 transition-colors font-medium"
+                      title="Unduh semua subtitle dalam format .SRT"
+                    >
+                      <Download className="w-3.5 h-3.5 text-teal-400" />
+                      <span>.SRT</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (window.confirm(`Hapus SEMUA (${subtitles.length}) baris subtitle?`)) {
+                          setSubtitles([]);
+                        }
+                      }}
+                      className="flex items-center space-x-1 px-2 py-1 bg-red-500/15 hover:bg-red-500/25 text-red-300 text-xs rounded-lg border border-red-500/40 transition-colors font-medium"
+                      title="Hapus semua baris subtitle sekaligus"
+                    >
+                      <Trash2 className="w-3.5 h-3.5 text-red-400" />
+                      <span>Hapus ({subtitles.length})</span>
+                    </button>
+                  </>
                 )}
                 <button
                   onClick={handleAddSubtitle}

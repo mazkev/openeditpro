@@ -2,6 +2,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
   buildClipCssFilter,
   getActiveKaraokeWordIndex,
+  getKenBurnsTransform,
   type VideoClip,
   type Voiceover,
   type Watermark,
@@ -9,6 +10,7 @@ import {
 import { getActiveTransitionInfo } from '../transition';
 import { collectActiveBlobUrls, revokeUnusedBlobUrls } from '../blobUrlManager';
 import { formatTime } from '../time';
+import { formatSrtTimestamp, generateSrtContent } from '../srt';
 
 const makeClip = (overrides: Partial<VideoClip> = {}): VideoClip => ({
   id: 'c1',
@@ -150,5 +152,41 @@ describe('formatTime', () => {
     expect(formatTime(0)).toBe('00:00');
     expect(formatTime(65)).toBe('01:05');
     expect(formatTime(12.5, true)).toBe('00:12.50');
+  });
+});
+
+describe('getKenBurnsTransform', () => {
+  it('returns identity transform when motion is none or undefined', () => {
+    expect(getKenBurnsTransform(undefined, 0.5)).toEqual({ scale: 1, offsetXNorm: 0, offsetYNorm: 0 });
+    expect(getKenBurnsTransform('none', 0.5)).toEqual({ scale: 1, offsetXNorm: 0, offsetYNorm: 0 });
+  });
+
+  it('interpolates zoom-in, zoom-out, pan-left, and pan-right smoothly', () => {
+    expect(getKenBurnsTransform('zoom-in', 0).scale).toBeCloseTo(1.0, 4);
+    expect(getKenBurnsTransform('zoom-in', 1).scale).toBeCloseTo(1.15, 4);
+    expect(getKenBurnsTransform('zoom-out', 0).scale).toBeCloseTo(1.15, 4);
+    expect(getKenBurnsTransform('zoom-out', 1).scale).toBeCloseTo(1.0, 4);
+    expect(getKenBurnsTransform('pan-left', 0).offsetXNorm).toBeGreaterThan(0);
+    expect(getKenBurnsTransform('pan-left', 1).offsetXNorm).toBeLessThan(0);
+    expect(getKenBurnsTransform('pan-right', 0).offsetXNorm).toBeLessThan(0);
+    expect(getKenBurnsTransform('pan-right', 1).offsetXNorm).toBeGreaterThan(0);
+  });
+});
+
+describe('SRT export', () => {
+  it('formats SubRip timestamps with hours, minutes, seconds, and comma milliseconds', () => {
+    expect(formatSrtTimestamp(0)).toBe('00:00:00,000');
+    expect(formatSrtTimestamp(3661.25)).toBe('01:01:01,250');
+  });
+
+  it('generates sorted, numbered SRT cues and ignores empty text', () => {
+    const srt = generateSrtContent([
+      { text: 'Baris kedua', startTime: 3.5, endTime: 6.0 },
+      { text: '   ', startTime: 1.0, endTime: 2.0 },
+      { text: 'Baris pertama', startTime: 0.5, endTime: 2.5 },
+    ]);
+    expect(srt).toBe(
+      '1\n00:00:00,500 --> 00:00:02,500\nBaris pertama\n\n2\n00:00:03,500 --> 00:00:06,000\nBaris kedua'
+    );
   });
 });

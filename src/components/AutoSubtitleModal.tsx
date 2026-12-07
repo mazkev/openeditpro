@@ -11,9 +11,11 @@ import {
   Wand2,
   Cpu,
   Loader2,
+  Download,
 } from 'lucide-react';
 import type { VideoClip, Subtitle, Voiceover } from '../types/editor';
 import { formatTime } from '../utils/time';
+import { downloadSrtFile } from '../utils/srt';
 import {
   transcribeInternalAudioWithWhisper,
   type WhisperModelId,
@@ -723,28 +725,45 @@ const AutoSubtitleModalComponent: React.FC<AutoSubtitleModalProps> = ({
         </div>
 
         {/* Action Footer */}
-        <div className="flex items-center justify-end space-x-2 pt-3 border-t border-[#252838]">
+        <div className="flex items-center justify-between gap-2 pt-3 border-t border-[#252838]">
           <button
-            onClick={() => {
-              stopTranscription();
-              onClose();
-            }}
-            className="px-4 py-2 text-xs text-gray-400 hover:text-gray-200 rounded-lg hover:bg-[#202230] transition-colors"
+            type="button"
+            onClick={() => downloadSrtFile(transcribedList, 'auto-subtitle.srt')}
+            disabled={transcribedList.length === 0}
+            className={`px-3 py-2 rounded-xl text-xs font-semibold flex items-center space-x-1.5 transition-all ${
+              transcribedList.length === 0
+                ? 'bg-gray-800/60 text-gray-600 cursor-not-allowed'
+                : 'bg-[#202230] hover:bg-[#2a2d40] text-teal-300 border border-teal-500/30'
+            }`}
+            title="Unduh hasil transkripsi sebagai file .SRT"
           >
-            Batal
+            <Download className="w-3.5 h-3.5" />
+            <span>Download .SRT</span>
           </button>
 
-          <button
-            onClick={handleApply}
-            disabled={transcribedList.length === 0}
-            className={`px-5 py-2 rounded-xl text-xs font-bold transition-all shadow-md ${
-              transcribedList.length === 0
-                ? 'bg-gray-800 text-gray-600 cursor-not-allowed'
-                : 'bg-teal-500 hover:bg-teal-400 text-black active:scale-95'
-            }`}
-          >
-            Terapkan ke Timeline ({transcribedList.length} Subtitle)
-          </button>
+          <div className="flex items-center space-x-2">
+            <button
+              onClick={() => {
+                stopTranscription();
+                onClose();
+              }}
+              className="px-4 py-2 text-xs text-gray-400 hover:text-gray-200 rounded-lg hover:bg-[#202230] transition-colors"
+            >
+              Batal
+            </button>
+
+            <button
+              onClick={handleApply}
+              disabled={transcribedList.length === 0}
+              className={`px-5 py-2 rounded-xl text-xs font-bold transition-all shadow-md ${
+                transcribedList.length === 0
+                  ? 'bg-gray-800 text-gray-600 cursor-not-allowed'
+                  : 'bg-teal-500 hover:bg-teal-400 text-black active:scale-95'
+              }`}
+            >
+              Terapkan ke Timeline ({transcribedList.length} Subtitle)
+            </button>
+          </div>
         </div>
       </div>
     </div>

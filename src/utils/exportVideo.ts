@@ -22,7 +22,7 @@ import type {
   Voiceover,
   Watermark,
 } from '../types/editor';
-import { buildClipCssFilter, getActiveKaraokeWordIndex } from '../types/editor';
+import { buildClipCssFilter, getActiveKaraokeWordIndex, getKenBurnsTransform } from '../types/editor';
 import {
   drawCanvasTransition,
   drawSingleFrameToCanvas,
@@ -728,15 +728,20 @@ async function exportWithMediabunny(
 
         if (sample) {
           const activeClip = clips[safeIdx];
+          const clipDur = Math.max(0.1, activeClip.trimEnd - activeClip.trimStart);
+          const kb = getKenBurnsTransform(
+            activeClip.kenBurns,
+            (clipTime - activeClip.trimStart) / clipDur
+          );
           ctx.filter = buildClipCssFilter(activeClip, sharpen, sharpenLevel);
           drawSingleFrameToCanvas(
             ctx,
             sample,
             width,
             height,
-            0,
-            0,
-            1.0,
+            kb.offsetXNorm * width,
+            kb.offsetYNorm * height,
+            kb.scale,
             1.0,
             Boolean(activeClip.blurBackground)
           );
@@ -1146,15 +1151,20 @@ async function exportWithMediaRecorder(
         const frame = getMrDrawable(activeIdx, expectedClipTime, 'A');
         if (frame) {
           const activeClip = clips[activeIdx];
+          const clipDur = Math.max(0.1, activeClip.trimEnd - activeClip.trimStart);
+          const kb = getKenBurnsTransform(
+            activeClip.kenBurns,
+            (expectedClipTime - activeClip.trimStart) / clipDur
+          );
           ctx.filter = buildClipCssFilter(activeClip, sharpen, sharpenLevel);
           drawSingleFrameToCanvas(
             ctx,
             frame,
             width,
             height,
-            0,
-            0,
-            1.0,
+            kb.offsetXNorm * width,
+            kb.offsetYNorm * height,
+            kb.scale,
             1.0,
             Boolean(activeClip.blurBackground)
           );

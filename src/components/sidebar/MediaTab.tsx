@@ -1,8 +1,10 @@
 import React, { useRef, useState } from 'react';
 import { Upload, Trash2, Image as ImageIcon } from 'lucide-react';
-import type { VideoClip } from '../../types/editor';
+import type { KenBurnsMotion, VideoClip } from '../../types/editor';
 import { formatTime } from '../../utils/time';
 import { processVideoFile } from '../../utils/media';
+
+const AUTO_KEN_BURNS_CYCLE: KenBurnsMotion[] = ['zoom-in', 'pan-right', 'zoom-out', 'pan-left'];
 
 interface MediaTabProps {
   clips: VideoClip[];
@@ -21,6 +23,7 @@ export const MediaTab: React.FC<MediaTabProps> = ({
   const imageInputRef = useRef<HTMLInputElement>(null);
   const [slideDuration, setSlideDuration] = useState<number>(4);
   const [autoSlideTransition, setAutoSlideTransition] = useState<boolean>(true);
+  const [slideMotion, setSlideMotion] = useState<'auto' | KenBurnsMotion>('auto');
 
   const handleVideoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
@@ -59,6 +62,10 @@ export const MediaTab: React.FC<MediaTabProps> = ({
       const file = files[i];
       if (!file.type.startsWith('image/')) continue;
       const url = URL.createObjectURL(file);
+      const kenBurns: KenBurnsMotion =
+        slideMotion === 'auto'
+          ? AUTO_KEN_BURNS_CYCLE[(clips.length + i) % AUTO_KEN_BURNS_CYCLE.length]
+          : slideMotion;
       newImageClips.push({
         id: `img-clip-${Date.now()}-${i}-${Math.random().toString(36).substring(2, 7)}`,
         name: file.name,
@@ -70,6 +77,7 @@ export const MediaTab: React.FC<MediaTabProps> = ({
         volume: 0,
         speed: 1,
         clipType: 'image',
+        kenBurns,
         ...(autoSlideTransition ? { transition: { type: 'fade', duration: 0.5 } } : {}),
       });
     }
@@ -131,30 +139,48 @@ export const MediaTab: React.FC<MediaTabProps> = ({
       </div>
 
       {/* Slideshow Settings Bar */}
-      <div className="bg-[#171820] border border-[#252834] rounded-lg px-2.5 py-2 mb-3 flex items-center justify-between gap-2 text-[11px]">
-        <div className="flex items-center space-x-1.5">
-          <span className="text-gray-400">Durasi Slide:</span>
+      <div className="bg-[#171820] border border-[#252834] rounded-lg px-2.5 py-2 mb-3 space-y-2 text-[11px]">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center space-x-1.5">
+            <span className="text-gray-400">Durasi:</span>
+            <select
+              value={slideDuration}
+              onChange={(e) => setSlideDuration(Number(e.target.value))}
+              className="bg-[#12131a] border border-[#2e3146] text-gray-200 rounded px-1.5 py-0.5 text-[11px] outline-none focus:border-amber-400"
+            >
+              <option value={2}>2 dtk</option>
+              <option value={3}>3 dtk</option>
+              <option value={4}>4 dtk</option>
+              <option value={5}>5 dtk</option>
+              <option value={8}>8 dtk</option>
+            </select>
+          </div>
+          <label className="flex items-center space-x-1.5 text-gray-300 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={autoSlideTransition}
+              onChange={(e) => setAutoSlideTransition(e.target.checked)}
+              className="accent-amber-400 rounded"
+            />
+            <span>Fade Otomatis</span>
+          </label>
+        </div>
+
+        <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[#232535]">
+          <span className="text-gray-400">Gerak Slide:</span>
           <select
-            value={slideDuration}
-            onChange={(e) => setSlideDuration(Number(e.target.value))}
-            className="bg-[#12131a] border border-[#2e3146] text-gray-200 rounded px-1.5 py-0.5 text-[11px] outline-none focus:border-amber-400"
+            value={slideMotion}
+            onChange={(e) => setSlideMotion(e.target.value as 'auto' | KenBurnsMotion)}
+            className="bg-[#12131a] border border-[#2e3146] text-gray-200 rounded px-2 py-0.5 text-[11px] outline-none focus:border-amber-400"
           >
-            <option value={2}>2 dtk</option>
-            <option value={3}>3 dtk</option>
-            <option value={4}>4 dtk</option>
-            <option value={5}>5 dtk</option>
-            <option value={8}>8 dtk</option>
+            <option value="auto">✨ Auto Variasi (Ken Burns)</option>
+            <option value="zoom-in">🔍 Zoom In Halus</option>
+            <option value="zoom-out">🔎 Zoom Out Halus</option>
+            <option value="pan-left">⬅️ Pan Kiri</option>
+            <option value="pan-right">➡️ Pan Kanan</option>
+            <option value="none">⏹️ Diam (Statis)</option>
           </select>
         </div>
-        <label className="flex items-center space-x-1.5 text-gray-300 cursor-pointer">
-          <input
-            type="checkbox"
-            checked={autoSlideTransition}
-            onChange={(e) => setAutoSlideTransition(e.target.checked)}
-            className="accent-amber-400 rounded"
-          />
-          <span>Fade Otomatis</span>
-        </label>
       </div>
 
       {/* Video List */}

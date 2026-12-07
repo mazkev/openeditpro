@@ -12,7 +12,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import type { VideoClip, Subtitle, Watermark, Voiceover, AspectRatio, BackgroundMusic } from '../types/editor';
-import { buildClipCssFilter, getActiveKaraokeWordIndex } from '../types/editor';
+import { buildClipCssFilter, getActiveKaraokeWordIndex, getKenBurnsTransform } from '../types/editor';
 import { formatTime } from '../utils/time';
 import { getActiveTransitionInfo, getCssTransitionStyles } from '../utils/transition';
 import { Scene3DRenderer } from '../utils/scene3d';
@@ -117,6 +117,43 @@ export const PreviewPlayer: React.FC<PreviewPlayerProps> = ({
   const slotBClip = activeTransition ? activeTransition.clipB : null;
   const slotAFilter = buildClipCssFilter(slotAClip, isSharpenPreview, 'high');
   const slotBFilter = buildClipCssFilter(slotBClip, isSharpenPreview, 'high');
+  const slotAProgress = activeTransition
+    ? (() => {
+        const durA = Math.max(0.1, activeTransition.clipA.trimEnd - activeTransition.clipA.trimStart);
+        return Math.max(0, Math.min(1, (currentTime - (activeTransition.cutTime - durA)) / durA));
+      })()
+    : activeClip
+      ? Math.max(0, Math.min(1, activeClipOffset / Math.max(0.1, activeClip.trimEnd - activeClip.trimStart)))
+      : 0;
+  const slotBProgress = activeTransition
+    ? (() => {
+        const durB = Math.max(0.1, activeTransition.clipB.trimEnd - activeTransition.clipB.trimStart);
+        return Math.max(0, Math.min(1, (currentTime - activeTransition.cutTime) / durB));
+      })()
+    : 0;
+
+  const combineTransform = (
+    baseTransform: string | undefined,
+    clip: VideoClip | null,
+    progress: number
+  ): string | undefined => {
+    const kb = getKenBurnsTransform(clip?.kenBurns, progress);
+    if (kb.scale === 1 && kb.offsetXNorm === 0 && kb.offsetYNorm === 0) {
+      return baseTransform;
+    }
+    const kbTransform = `translate(${(kb.offsetXNorm * 100).toFixed(2)}%, ${(kb.offsetYNorm * 100).toFixed(2)}%) scale(${kb.scale.toFixed(4)})`;
+    return baseTransform ? `${baseTransform} ${kbTransform}` : kbTransform;
+  };
+  const slotATransform = combineTransform(
+    transitionStyles.styleA.transform as string | undefined,
+    slotAClip,
+    slotAProgress
+  );
+  const slotBTransform = combineTransform(
+    transitionStyles.styleB.transform as string | undefined,
+    slotBClip,
+    slotBProgress
+  );
   const slotABlurBgUrl =
     slotAClip?.blurBackground && (slotAClip.clipType === 'image' ? slotAClip.url : slotAClip.thumbnailUrl)
       ? slotAClip.clipType === 'image'
@@ -467,6 +504,7 @@ export const PreviewPlayer: React.FC<PreviewPlayerProps> = ({
                   style={{
                     filter: slotAFilter,
                     ...transitionStyles.styleA,
+                    transform: slotATransform,
                     display: slotAIs3D || slotAIsImage ? 'none' : 'block',
                   }}
                 />
@@ -477,6 +515,7 @@ export const PreviewPlayer: React.FC<PreviewPlayerProps> = ({
                   style={{
                     filter: slotAFilter,
                     ...transitionStyles.styleA,
+                    transform: slotATransform,
                     display: slotAIsImage ? 'block' : 'none',
                   }}
                 />
@@ -496,6 +535,7 @@ export const PreviewPlayer: React.FC<PreviewPlayerProps> = ({
                   style={{
                     filter: slotBFilter,
                     ...transitionStyles.styleB,
+                    transform: slotBTransform,
                     display: activeTransition && !slotBIs3D && !slotBIsImage ? 'block' : 'none',
                   }}
                 />
@@ -506,6 +546,7 @@ export const PreviewPlayer: React.FC<PreviewPlayerProps> = ({
                   style={{
                     filter: slotBFilter,
                     ...transitionStyles.styleB,
+                    transform: slotBTransform,
                     display: activeTransition && slotBIsImage ? 'block' : 'none',
                   }}
                 />
