@@ -177,6 +177,8 @@ export type Prompt3DObjectType =
   | 'cloud'
   | 'island'
   | 'pyramid'
+  | 'market-stall'
+  | 'whiteboard'
   | 'box'
   | 'sphere'
   | 'cylinder'
@@ -186,6 +188,27 @@ export type Prompt3DObjectType =
 export type Prompt3DAnimation = 'none' | 'float' | 'spin' | 'drive' | 'pulse' | 'orbit';
 export type Prompt3DCameraMode = 'orbit' | 'flythrough' | 'dolly-in' | 'pan' | 'low-angle';
 export type Prompt3DParticleMode = 'none' | 'stars' | 'rain' | 'snow' | 'fireflies' | 'neon-dust';
+export type Prompt3DActorAction =
+  | 'explain'
+  | 'walk'
+  | 'shop'
+  | 'talk'
+  | 'wave'
+  | 'celebrate';
+
+export interface Prompt3DActor {
+  id: string;
+  role: 'main' | 'vendor' | 'friend';
+  hasBlangkon?: boolean;
+  shirtColor: string;
+  sarungColor?: string;
+  startPosition: [number, number, number];
+  endPosition?: [number, number, number];
+  facingYaw?: number;
+  action: Prompt3DActorAction;
+  heldItem?: 'none' | 'shopping-bag' | 'coffee' | 'pointer';
+  speechBubble?: string;
+}
 
 export interface Prompt3DObject {
   type: Prompt3DObjectType;
@@ -220,6 +243,7 @@ export interface Prompt3DSceneSpec {
   lookAtY: number;
   particles: Prompt3DParticleMode;
   objects: Prompt3DObject[];
+  actors?: Prompt3DActor[];
 }
 
 export interface Scene3DConfig {

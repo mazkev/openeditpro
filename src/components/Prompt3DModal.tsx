@@ -10,6 +10,7 @@ import {
   Clock,
 } from 'lucide-react';
 import type {
+  Prompt3DActorAction,
   Prompt3DCameraMode,
   Prompt3DSceneSpec,
   Scene3DConfig,
@@ -25,13 +26,12 @@ interface Prompt3DModalProps {
 }
 
 const PROMPT_INSPIRATIONS = [
-  'Kota cyberpunk malam hari dengan gedung neon dan mobil melayang',
-  'Planet saturnus di luar angkasa dengan roket dan kristal melayang',
-  'Hutan pinus pegunungan pagi hari dengan rumah kayu dan awan',
-  'Pantai pulau tropis saat senja dengan pohon kelapa dan rumah pantai',
-  'Studio minimalis modern dengan meja, lampu neon, dan robot AI',
-  'Piramida mesir di gurun pasir saat matahari terbenam',
-  'Desa musim dingin bersalju dengan gunung dan pohon pinus',
+  'Stickman blangkon berjalan belanja di pasar tradisional dengan penjual',
+  'Stickman menjelaskan materi di depan papan tulis studio modern',
+  'Dua stickman ngobrol santai minum kopi di kafe',
+  'Stickman berjalan di kota cyberpunk malam hari dengan mobil neon',
+  'Stickman melompat senang di pantai pulau tropis',
+  'Planet saturnus luar angkasa dengan roket dan robot',
 ];
 
 const Prompt3DModalComponent: React.FC<Prompt3DModalProps> = ({
@@ -40,13 +40,14 @@ const Prompt3DModalComponent: React.FC<Prompt3DModalProps> = ({
   onAdd3DClip,
 }) => {
   const [prompt, setPrompt] = useState(PROMPT_INSPIRATIONS[0]);
-  const [cameraMode, setCameraMode] = useState<Prompt3DCameraMode>('orbit');
+  const [cameraMode, setCameraMode] = useState<Prompt3DCameraMode>('pan');
+  const [actorAction, setActorAction] = useState<'auto' | Prompt3DActorAction>('auto');
   const [duration, setDuration] = useState<number>(6);
   const [seed, setSeed] = useState<number>(1);
   const [isGenerating, setIsGenerating] = useState(false);
   const [sourceLabel, setSourceLabel] = useState<'local' | 'gemini'>('local');
   const [spec, setSpec] = useState<Prompt3DSceneSpec>(() =>
-    generatePrompt3DSceneLocal(PROMPT_INSPIRATIONS[0], 1, 'orbit')
+    generatePrompt3DSceneLocal(PROMPT_INSPIRATIONS[0], 1, 'pan')
   );
 
   const previewCanvasRef = useRef<HTMLCanvasElement>(null);
@@ -103,7 +104,12 @@ const Prompt3DModalComponent: React.FC<Prompt3DModalProps> = ({
     };
   }, []);
 
-  const runGenerate = async (nextPrompt: string, nextSeed: number, nextCam: Prompt3DCameraMode) => {
+  const runGenerate = async (
+    nextPrompt: string,
+    nextSeed: number,
+    nextCam: Prompt3DCameraMode,
+    nextAction: 'auto' | Prompt3DActorAction = actorAction
+  ) => {
     if (!nextPrompt.trim()) return;
     setIsGenerating(true);
     try {
@@ -117,6 +123,7 @@ const Prompt3DModalComponent: React.FC<Prompt3DModalProps> = ({
         geminiApiKey: apiKey,
         seedOffset: nextSeed,
         cameraOverride: nextCam,
+        actionOverride: nextAction === 'auto' ? undefined : nextAction,
       });
       setSpec(res.spec);
       setSourceLabel(res.source);
@@ -194,7 +201,7 @@ const Prompt3DModalComponent: React.FC<Prompt3DModalProps> = ({
             <canvas ref={previewCanvasRef} className="w-full h-full object-contain" />
             <div className="absolute top-2.5 left-2.5 flex items-center space-x-1.5">
               <span className="text-[10px] bg-black/70 text-cyan-300 border border-cyan-500/30 px-2 py-0.5 rounded-full font-mono backdrop-blur-sm">
-                Live 3D · {spec.objects.length} Objek · {sourceLabel === 'gemini' ? 'Gemini AI' : 'Engine Lokal Gratis'}
+                Live 3D · {(spec.actors || []).length} Karakter · {spec.objects.length} Objek · {sourceLabel === 'gemini' ? 'Gemini AI' : 'Engine Lokal Gratis'}
               </span>
             </div>
             {isGenerating && (
@@ -269,8 +276,32 @@ const Prompt3DModalComponent: React.FC<Prompt3DModalProps> = ({
             </div>
           </div>
 
-          {/* Camera & Duration Settings */}
-          <div className="grid grid-cols-2 gap-3 bg-[#101119] border border-[#25283a] rounded-xl p-3">
+          {/* Camera, Actor Action & Duration Settings */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-[#101119] border border-[#25283a] rounded-xl p-3">
+            <div>
+              <label className="text-[11px] text-gray-400 flex items-center space-x-1 mb-1">
+                <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                <span>Aksi Karakter 3D</span>
+              </label>
+              <select
+                value={actorAction}
+                onChange={(e) => {
+                  const nextAct = e.target.value as 'auto' | Prompt3DActorAction;
+                  setActorAction(nextAct);
+                  void runGenerate(prompt, seed, cameraMode, nextAct);
+                }}
+                className="w-full bg-[#181a26] border border-[#2d3047] text-gray-200 rounded-lg px-2 py-1.5 text-xs outline-none focus:border-amber-400"
+              >
+                <option value="auto">✨ Otomatis dari Prompt</option>
+                <option value="shop">🛒 Belanja &amp; Interaksi</option>
+                <option value="explain">📊 Menjelaskan</option>
+                <option value="walk">🚶 Berjalan</option>
+                <option value="talk">💬 Ngobrol</option>
+                <option value="wave">👋 Melambai</option>
+                <option value="celebrate">🎉 Rayakan / Lompat</option>
+              </select>
+            </div>
+
             <div>
               <label className="text-[11px] text-gray-400 flex items-center space-x-1 mb-1">
                 <Camera className="w-3.5 h-3.5 text-violet-400" />
@@ -283,13 +314,13 @@ const Prompt3DModalComponent: React.FC<Prompt3DModalProps> = ({
                   setCameraMode(nextCam);
                   setSpec((prev) => ({ ...prev, cameraMode: nextCam }));
                 }}
-                className="w-full bg-[#181a26] border border-[#2d3047] text-gray-200 rounded-lg px-2.5 py-1.5 text-xs outline-none focus:border-violet-400"
+                className="w-full bg-[#181a26] border border-[#2d3047] text-gray-200 rounded-lg px-2 py-1.5 text-xs outline-none focus:border-violet-400"
               >
-                <option value="orbit">🔄 Orbit 360° Sinematik</option>
-                <option value="flythrough">✈️ Flythrough (Terbang Maju)</option>
-                <option value="dolly-in">🔍 Dolly Zoom-In</option>
                 <option value="pan">↔️ Pan Horizontal</option>
-                <option value="low-angle">⬆️ Low Angle Dramatis</option>
+                <option value="orbit">🔄 Orbit 360°</option>
+                <option value="flythrough">✈️ Flythrough</option>
+                <option value="dolly-in">🔍 Dolly Zoom-In</option>
+                <option value="low-angle">⬆️ Low Angle</option>
               </select>
             </div>
 
@@ -297,7 +328,7 @@ const Prompt3DModalComponent: React.FC<Prompt3DModalProps> = ({
               <label className="text-[11px] text-gray-400 flex items-center justify-between mb-1">
                 <span className="flex items-center space-x-1">
                   <Clock className="w-3.5 h-3.5 text-cyan-400" />
-                  <span>Durasi Adegan</span>
+                  <span>Durasi</span>
                 </span>
                 <span className="font-mono text-cyan-300">{duration} dtk</span>
               </label>

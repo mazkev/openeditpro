@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { Prompt3DObject, Prompt3DSceneSpec } from '../types/editor';
+import type { Prompt3DActor, Prompt3DObject, Prompt3DSceneSpec } from '../types/editor';
 
 interface AnimatedItem {
   group: THREE.Object3D;
@@ -8,6 +8,207 @@ interface AnimatedItem {
   baseScale: THREE.Vector3;
   animate: NonNullable<Prompt3DObject['animate']>;
   phase: number;
+}
+
+interface ActorRig {
+  root: THREE.Group;
+  bodyGroup: THREE.Group;
+  head: THREE.Group;
+  leftArm: THREE.Group;
+  rightArm: THREE.Group;
+  leftLeg: THREE.Group;
+  rightLeg: THREE.Group;
+  heldBag?: THREE.Object3D;
+  speechSprite?: THREE.Sprite;
+  spec: Prompt3DActor;
+  index: number;
+}
+
+function createSpeechBubbleTexture(text: string): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 144;
+  const ctx = c.getContext('2d')!;
+  ctx.clearRect(0, 0, c.width, c.height);
+
+  // Rounded pill bubble
+  const x = 16;
+  const y = 14;
+  const w = 480;
+  const h = 92;
+  const r = 28;
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.96)';
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + w / 2 + 18, y + h);
+  ctx.lineTo(x + w / 2, y + h + 26);
+  ctx.lineTo(x + w / 2 - 18, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = '#0f172a';
+  ctx.font = 'bold 34px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text.slice(0, 28), c.width / 2, y + h / 2 + 2);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function buildStickmanActorRig(actor: Prompt3DActor, index: number): ActorRig {
+  const root = new THREE.Group();
+  const bodyGroup = new THREE.Group();
+  root.add(bodyGroup);
+
+  const inkMat = makeStandardMat('#111827', { roughness: 0.7 });
+  const skinMat = makeStandardMat('#fef3c7', { roughness: 0.65 });
+  const shirtMat = makeStandardMat(actor.shirtColor || '#f8fafc', { roughness: 0.5 });
+  const sarungMat = makeStandardMat(actor.sarungColor || '#9f1239', { roughness: 0.7 });
+
+  // Torso
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 0.65, 12), shirtMat);
+  torso.position.y = 1.08;
+  bodyGroup.add(torso);
+
+  // Sarung lower wrap
+  const sarung = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.24, 0.34, 12), sarungMat);
+  sarung.position.y = 0.68;
+  bodyGroup.add(sarung);
+
+  // Head group
+  const head = new THREE.Group();
+  head.position.set(0, 1.62, 0);
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.23, 16, 14), skinMat);
+  head.add(skull);
+
+  // Eyes (facing +Z)
+  for (const ex of [-0.08, 0.08]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.036, 8, 8), inkMat);
+    eye.position.set(ex, 0.03, 0.21);
+    head.add(eye);
+  }
+  // Smile
+  const smile = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.014, 6, 12, Math.PI), inkMat);
+  smile.position.set(0, -0.04, 0.21);
+  smile.rotation.z = Math.PI;
+  head.add(smile);
+
+  // Optional Nusantara Blangkon cap
+  if (actor.hasBlangkon) {
+    const blangkonMat = makeStandardMat('#78350f', { roughness: 0.75 });
+    const cap = new THREE.Mesh(
+      new THREE.SphereGeometry(0.245, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55),
+      blangkonMat
+    );
+    cap.position.y = 0.04;
+    head.add(cap);
+
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.23, 0.035, 8, 18), makeStandardMat('#d97706'));
+    rim.rotation.x = Math.PI / 2;
+    rim.position.y = 0.05;
+    head.add(rim);
+
+    // Mondolan (back bun of blangkon)
+    const bun = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 8), blangkonMat);
+    bun.position.set(0, 0.03, -0.23);
+    head.add(bun);
+  }
+  bodyGroup.add(head);
+
+  // Arms (pivoted at shoulders)
+  const leftArm = new THREE.Group();
+  leftArm.position.set(-0.24, 1.32, 0);
+  const leftArmMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.042, 0.56, 8), inkMat);
+  leftArmMesh.position.y = -0.26;
+  leftArm.add(leftArmMesh);
+  bodyGroup.add(leftArm);
+
+  const rightArm = new THREE.Group();
+  rightArm.position.set(0.24, 1.32, 0);
+  const rightArmMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.042, 0.56, 8), inkMat);
+  rightArmMesh.position.y = -0.26;
+  rightArm.add(rightArmMesh);
+  bodyGroup.add(rightArm);
+
+  // Held items attached to right hand
+  let heldBag: THREE.Object3D | undefined;
+  if (actor.heldItem === 'shopping-bag') {
+    const bagGroup = new THREE.Group();
+    bagGroup.position.set(0, -0.58, 0.06);
+    const bag = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.28, 0.16), makeStandardMat('#f59e0b'));
+    const handle = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.015, 6, 12, Math.PI), inkMat);
+    handle.position.y = 0.14;
+    bagGroup.add(bag, handle);
+    rightArm.add(bagGroup);
+    heldBag = bagGroup;
+  } else if (actor.heldItem === 'pointer') {
+    const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.72, 6), makeStandardMat('#38bdf8', { emissive: '#0284c7' }));
+    stick.position.set(0, -0.52, 0.25);
+    stick.rotation.x = Math.PI / 2.4;
+    rightArm.add(stick);
+  } else if (actor.heldItem === 'coffee') {
+    const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.048, 0.14, 10), makeStandardMat('#fef3c7'));
+    cup.position.set(0, -0.52, 0.08);
+    rightArm.add(cup);
+  }
+
+  // Legs (pivoted at hips)
+  const leftLeg = new THREE.Group();
+  leftLeg.position.set(-0.11, 0.56, 0);
+  const leftLegMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.046, 0.56, 8), inkMat);
+  leftLegMesh.position.y = -0.28;
+  leftLeg.add(leftLegMesh);
+  bodyGroup.add(leftLeg);
+
+  const rightLeg = new THREE.Group();
+  rightLeg.position.set(0.11, 0.56, 0);
+  const rightLegMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.046, 0.56, 8), inkMat);
+  rightLegMesh.position.y = -0.28;
+  rightLeg.add(rightLegMesh);
+  bodyGroup.add(rightLeg);
+
+  // Optional 3D Speech Bubble sprite above head
+  let speechSprite: THREE.Sprite | undefined;
+  if (actor.speechBubble) {
+    const tex = createSpeechBubbleTexture(actor.speechBubble);
+    const mat = new THREE.SpriteMaterial({ map: tex, transparent: true });
+    speechSprite = new THREE.Sprite(mat);
+    speechSprite.scale.set(2.1, 0.6, 1);
+    speechSprite.position.set(0, 2.38, 0);
+    bodyGroup.add(speechSprite);
+  }
+
+  root.position.set(...actor.startPosition);
+  if (actor.facingYaw !== undefined) {
+    root.rotation.y = actor.facingYaw;
+  }
+
+  return {
+    root,
+    bodyGroup,
+    head,
+    leftArm,
+    rightArm,
+    leftLeg,
+    rightLeg,
+    heldBag,
+    speechSprite,
+    spec: actor,
+    index,
+  };
 }
 
 function makeStandardMat(
@@ -372,6 +573,87 @@ function buildPrefabMesh(obj: Prompt3DObject): THREE.Object3D {
       break;
     }
 
+    case 'market-stall': {
+      const woodMat = makeStandardMat('#78350f', { roughness: 0.85 });
+      // Wooden counter
+      const counter = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.88, 1.05), woodMat);
+      counter.position.y = 0.44;
+      group.add(counter);
+
+      // 4 support posts
+      for (const [px, pz] of [[-1.12, -0.46], [1.12, -0.46], [-1.12, 0.46], [1.12, 0.46]]) {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.35, 8), woodMat);
+        post.position.set(px, 1.175, pz);
+        group.add(post);
+      }
+
+      // Striped market awning roof
+      const awning = new THREE.Mesh(new THREE.BoxGeometry(2.75, 0.14, 1.55), baseMat);
+      awning.position.set(0, 2.35, 0.08);
+      awning.rotation.x = 0.18;
+      group.add(awning);
+
+      const stripeMat = makeStandardMat('#fef3c7', { roughness: 0.7 });
+      for (const sx of [-0.75, 0, 0.75]) {
+        const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.16, 1.56), stripeMat);
+        stripe.position.set(sx, 2.36, 0.08);
+        stripe.rotation.x = 0.18;
+        group.add(stripe);
+      }
+
+      // Fruit / produce crates on counter
+      const fruitColors = ['#ef4444', '#facc15', '#22c55e', '#f97316'];
+      for (let i = 0; i < 4; i++) {
+        const cx = -0.78 + i * 0.52;
+        const crate = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.16, 0.48), makeStandardMat('#92400e'));
+        crate.position.set(cx, 0.96, 0.1);
+        group.add(crate);
+        for (let f = 0; f < 3; f++) {
+          const fruit = new THREE.Mesh(
+            new THREE.SphereGeometry(0.09, 10, 8),
+            makeStandardMat(fruitColors[i], { roughness: 0.4 })
+          );
+          fruit.position.set(cx + (f - 1) * 0.11, 1.08, 0.1 + (f % 2) * 0.08);
+          group.add(fruit);
+        }
+      }
+      break;
+    }
+
+    case 'whiteboard': {
+      const frameMat = makeStandardMat('#334155', { metalness: 0.5, roughness: 0.4 });
+      const board = new THREE.Mesh(
+        new THREE.BoxGeometry(2.1, 1.3, 0.08),
+        makeStandardMat('#f8fafc', { emissive: '#e2e8f0', emissiveIntensity: 0.25, roughness: 0.3 })
+      );
+      board.position.y = 1.65;
+      group.add(board);
+
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(2.22, 1.42, 0.05), frameMat);
+      frame.position.set(0, 1.65, -0.02);
+      group.add(frame);
+
+      // Stand legs
+      for (const lx of [-0.85, 0.85]) {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.15, 8), frameMat);
+        leg.position.set(lx, 0.55, 0);
+        group.add(leg);
+      }
+
+      // Bar chart bars on the board
+      const barColors = ['#06b6d4', '#f59e0b', '#10b981', '#ec4899'];
+      for (let i = 0; i < 4; i++) {
+        const bh = 0.25 + i * 0.18;
+        const bar = new THREE.Mesh(
+          new THREE.BoxGeometry(0.22, bh, 0.04),
+          makeStandardMat(barColors[i], { emissive: barColors[i], emissiveIntensity: 0.4 })
+        );
+        bar.position.set(-0.6 + i * 0.4, 1.2 + bh / 2, 0.05);
+        group.add(bar);
+      }
+      break;
+    }
+
     case 'sphere':
       group.add(new THREE.Mesh(new THREE.SphereGeometry(0.7, 20, 16), baseMat));
       break;
@@ -397,6 +679,7 @@ export class Prompt3DSceneController {
   private scene = new THREE.Scene();
   private currentSpecKey = '';
   private animatedItems: AnimatedItem[] = [];
+  private actorRigs: ActorRig[] = [];
   private particlePoints: THREE.Points | null = null;
   private particleMode: Prompt3DSceneSpec['particles'] = 'none';
   private skyTex: THREE.CanvasTexture | null = null;
@@ -410,6 +693,9 @@ export class Prompt3DSceneController {
         } else {
           child.material.dispose();
         }
+      } else if (child instanceof THREE.Sprite) {
+        child.material.map?.dispose();
+        child.material.dispose();
       }
     });
     while (this.scene.children.length > 0) {
@@ -418,6 +704,7 @@ export class Prompt3DSceneController {
     this.skyTex?.dispose();
     this.skyTex = null;
     this.animatedItems = [];
+    this.actorRigs = [];
     this.particlePoints = null;
   }
 
@@ -495,6 +782,15 @@ export class Prompt3DSceneController {
       }
     });
 
+    // Articulated 3D Stickman Actors
+    if (Array.isArray(spec.actors)) {
+      spec.actors.forEach((actor, idx) => {
+        const rig = buildStickmanActorRig(actor, idx);
+        this.scene.add(rig.root);
+        this.actorRigs.push(rig);
+      });
+    }
+
     // Particles
     if (spec.particles !== 'none') {
       const count = spec.particles === 'stars' ? 420 : 220;
@@ -533,7 +829,8 @@ export class Prompt3DSceneController {
     durationSec: number,
     speed = 1
   ): void {
-    const key = `${spec.prompt}|${spec.cameraMode}|${spec.objects.length}|${spec.skyTop}|${spec.particles}`;
+    const actorKey = (spec.actors || []).map((a) => `${a.id}:${a.action}:${a.speechBubble || ''}`).join(',');
+    const key = `${spec.prompt}|${spec.cameraMode}|${spec.objects.length}|${spec.skyTop}|${spec.particles}|${actorKey}`;
     if (key !== this.currentSpecKey) {
       this.currentSpecKey = key;
       this.buildScene(spec);
@@ -570,6 +867,134 @@ export class Prompt3DSceneController {
           const a = baseA + t * 0.45;
           item.group.position.set(Math.cos(a) * r, item.basePos.y + Math.sin(t + item.phase) * 0.25, Math.sin(a) * r);
           item.group.rotation.y = -a;
+          break;
+        }
+      }
+    }
+
+    // Animate articulated 3D Stickman Actors & Interactions
+    for (const rig of this.actorRigs) {
+      const a = rig.spec;
+      const sx = a.startPosition[0];
+      const sy = a.startPosition[1];
+      const sz = a.startPosition[2];
+      const ex = a.endPosition ? a.endPosition[0] : sx;
+      const ey = a.endPosition ? a.endPosition[1] : sy;
+      const ez = a.endPosition ? a.endPosition[2] : sz;
+
+      // Reset pose defaults
+      rig.leftArm.rotation.set(0, 0, 0.12);
+      rig.rightArm.rotation.set(0, 0, -0.12);
+      rig.leftLeg.rotation.set(0, 0, 0);
+      rig.rightLeg.rotation.set(0, 0, 0);
+      rig.head.rotation.set(0, 0, 0);
+      rig.bodyGroup.position.y = 0;
+
+      switch (a.action) {
+        case 'walk': {
+          rig.root.position.set(
+            sx + (ex - sx) * progress,
+            sy + (ey - sy) * progress,
+            sz + (ez - sz) * progress
+          );
+          const dx = ex - sx;
+          const dz = ez - sz;
+          if (Math.hypot(dx, dz) > 0.05) {
+            rig.root.rotation.y = Math.atan2(dx, dz);
+          }
+          const stride = Math.sin(t * 7.5);
+          rig.leftLeg.rotation.x = stride * 0.65;
+          rig.rightLeg.rotation.x = -stride * 0.65;
+          rig.leftArm.rotation.x = -stride * 0.55;
+          rig.rightArm.rotation.x = stride * 0.55;
+          rig.bodyGroup.position.y = Math.abs(Math.cos(t * 7.5)) * 0.08;
+          break;
+        }
+
+        case 'shop': {
+          // Phase 1 (0..0.45): Walk up to the market stall
+          // Phase 2 (0.45..0.78): Stop, face stall/vendor, reach out hand to buy & nod
+          // Phase 3 (0.78..1.0): Hold shopping bag happily & wave slightly
+          if (progress < 0.45) {
+            const pWalk = progress / 0.45;
+            rig.root.position.set(
+              sx + (ex - sx) * pWalk,
+              sy + (ey - sy) * pWalk,
+              sz + (ez - sz) * pWalk
+            );
+            rig.root.rotation.y = Math.atan2(ex - sx, ez - sz);
+            const stride = Math.sin(t * 7.8);
+            rig.leftLeg.rotation.x = stride * 0.62;
+            rig.rightLeg.rotation.x = -stride * 0.62;
+            rig.leftArm.rotation.x = -stride * 0.5;
+            rig.rightArm.rotation.x = stride * 0.5;
+            rig.bodyGroup.position.y = Math.abs(Math.cos(t * 7.8)) * 0.07;
+            if (rig.heldBag) rig.heldBag.visible = false;
+            if (rig.speechSprite) rig.speechSprite.visible = false;
+          } else if (progress < 0.78) {
+            rig.root.position.set(ex, ey, ez);
+            rig.root.rotation.y = a.facingYaw ?? Math.PI;
+            // Reach out arm to interact with vendor
+            rig.rightArm.rotation.x = -1.15 + Math.sin(t * 5.0) * 0.18;
+            rig.leftArm.rotation.x = -0.35 + Math.cos(t * 4.0) * 0.15;
+            rig.head.rotation.x = Math.sin(t * 4.5) * 0.12;
+            if (rig.heldBag) rig.heldBag.visible = false;
+            if (rig.speechSprite) rig.speechSprite.visible = true;
+          } else {
+            rig.root.position.set(ex, ey, ez);
+            rig.root.rotation.y = (a.facingYaw ?? Math.PI) * 0.35;
+            rig.rightArm.rotation.x = -0.4;
+            rig.leftArm.rotation.z = 2.4 + Math.sin(t * 8.0) * 0.25;
+            rig.bodyGroup.position.y = Math.abs(Math.sin(t * 5.0)) * 0.08;
+            if (rig.heldBag) rig.heldBag.visible = true;
+            if (rig.speechSprite) rig.speechSprite.visible = false;
+          }
+          break;
+        }
+
+        case 'explain': {
+          rig.root.position.set(sx, sy, sz);
+          rig.root.rotation.y = (a.facingYaw ?? 0) + Math.sin(t * 1.4) * 0.22;
+          rig.rightArm.rotation.x = -1.25 + Math.sin(t * 3.8) * 0.35;
+          rig.rightArm.rotation.z = -0.45 + Math.cos(t * 2.5) * 0.2;
+          rig.leftArm.rotation.x = -0.7 + Math.cos(t * 3.2) * 0.35;
+          rig.leftArm.rotation.z = 0.35;
+          rig.head.rotation.y = Math.sin(t * 2.0) * 0.22;
+          rig.bodyGroup.position.y = Math.sin(t * 3.5) * 0.03;
+          if (rig.speechSprite) rig.speechSprite.visible = true;
+          break;
+        }
+
+        case 'talk': {
+          rig.root.position.set(sx, sy, sz);
+          if (a.facingYaw !== undefined) rig.root.rotation.y = a.facingYaw;
+          const phase = rig.index * 1.8;
+          rig.rightArm.rotation.x = -0.85 + Math.sin(t * 4.8 + phase) * 0.32;
+          rig.leftArm.rotation.x = -0.65 + Math.cos(t * 4.2 + phase) * 0.28;
+          rig.head.rotation.x = Math.sin(t * 4.0 + phase) * 0.12;
+          // Alternate speech bubbles nicely for conversation
+          if (rig.speechSprite) {
+            rig.speechSprite.visible =
+              a.role === 'vendor' ? progress >= 0.45 && progress < 0.85 : Math.sin(t * 1.4 + phase) > -0.25;
+          }
+          break;
+        }
+
+        case 'wave': {
+          rig.root.position.set(sx, sy, sz);
+          rig.rightArm.rotation.z = -2.55 + Math.sin(t * 9.0) * 0.32;
+          rig.leftArm.rotation.z = 0.25;
+          rig.bodyGroup.position.y = Math.abs(Math.sin(t * 4.5)) * 0.06;
+          if (rig.speechSprite) rig.speechSprite.visible = true;
+          break;
+        }
+
+        case 'celebrate': {
+          rig.root.position.set(sx, sy, sz);
+          rig.leftArm.rotation.z = 2.6 + Math.sin(t * 8.0) * 0.2;
+          rig.rightArm.rotation.z = -2.6 - Math.sin(t * 8.0) * 0.2;
+          rig.bodyGroup.position.y = Math.abs(Math.sin(t * 6.0)) * 0.38;
+          if (rig.speechSprite) rig.speechSprite.visible = true;
           break;
         }
       }

@@ -1,4 +1,6 @@
 import type {
+  Prompt3DActor,
+  Prompt3DActorAction,
   Prompt3DCameraMode,
   Prompt3DObject,
   Prompt3DObjectType,
@@ -23,9 +25,21 @@ function hashPrompt(prompt: string, extraSeed = 1): number {
   return Math.abs(h) || 1337;
 }
 
-type WorldTheme = 'cyberpunk' | 'space' | 'forest' | 'beach' | 'studio' | 'desert' | 'snow' | 'futuristic';
+type WorldTheme =
+  | 'market'
+  | 'cyberpunk'
+  | 'space'
+  | 'forest'
+  | 'beach'
+  | 'studio'
+  | 'desert'
+  | 'snow'
+  | 'futuristic';
 
 function detectWorldTheme(lower: string): WorldTheme {
+  if (/(pasar|belanja|warung|penjual|pedagang|toko|market|shop|buah|sayur)/.test(lower)) {
+    return 'market';
+  }
   if (/(cyberpunk|neon|kota malam|futuris|gedung|metropolis|city|skyscraper)/.test(lower)) {
     return 'cyberpunk';
   }
@@ -41,13 +55,23 @@ function detectWorldTheme(lower: string): WorldTheme {
   if (/(gurun|piramida|mesir|pasir|desert|pyramid|sphinx)/.test(lower)) {
     return 'desert';
   }
-  if (/(studio|kamar|ruang tamu|kantor|kafe|meja|kursi|podcast|interior|room)/.test(lower)) {
+  if (/(studio|kamar|ruang tamu|kantor|kafe|meja|kursi|podcast|interior|room|papan tulis|kelas|menjelaskan|presentasi)/.test(lower)) {
     return 'studio';
   }
   if (/(hutan|gunung|alam|desa|pinus|pohon|forest|mountain|nature|lembah|taman)/.test(lower)) {
     return 'forest';
   }
   return 'futuristic';
+}
+
+function detectActorAction(lower: string, theme: WorldTheme): Prompt3DActorAction {
+  if (/(belanja|beli|pasar|tawar|shop|penjual)/.test(lower) || theme === 'market') return 'shop';
+  if (/(menjelaskan|jelaskan|presentasi|ngajar|materi|fakta|papan|explain)/.test(lower)) return 'explain';
+  if (/(berjalan|jalan|lari|melangkah|walk|stroll)/.test(lower)) return 'walk';
+  if (/(ngobrol|bicara|diskusi|teman|dua|berdua|kopi|talk|chat)/.test(lower)) return 'talk';
+  if (/(lompat|senang|gembira|rayakan|juara|menang|celebrate|jump)/.test(lower)) return 'celebrate';
+  if (/(halo|hai|sapa|melambai|wave)/.test(lower)) return 'wave';
+  return theme === 'studio' ? 'explain' : 'walk';
 }
 
 function makeTitleFromPrompt(prompt: string): string {
@@ -62,9 +86,10 @@ function makeTitleFromPrompt(prompt: string): string {
 export function generatePrompt3DSceneLocal(
   prompt: string,
   seedOffset = 1,
-  cameraOverride?: Prompt3DCameraMode
+  cameraOverride?: Prompt3DCameraMode,
+  actionOverride?: Prompt3DActorAction
 ): Prompt3DSceneSpec {
-  const clean = prompt.trim() || 'Kota cyberpunk malam hari dengan mobil neon';
+  const clean = prompt.trim() || 'Stickman blangkon berjalan belanja di pasar tradisional dengan penjual';
   const lower = clean.toLowerCase();
   const rand = seededRandom(hashPrompt(lower, seedOffset));
   const theme = detectWorldTheme(lower);
@@ -75,6 +100,7 @@ export function generatePrompt3DSceneLocal(
   const wantsSnow = /(salju|snow|winter)/.test(lower);
 
   const objects: Prompt3DObject[] = [];
+  const actors: Prompt3DActor[] = [];
   let skyTop = '#1e3a8a';
   let skyBottom = '#93c5fd';
   let fogColor = '#bfdbfe';
@@ -94,6 +120,68 @@ export function generatePrompt3DSceneLocal(
   let particles: Prompt3DParticleMode = 'none';
 
   switch (theme) {
+    case 'market': {
+      skyTop = isSunset ? '#9a3412' : '#0284c7';
+      skyBottom = isSunset ? '#fed7aa' : '#e0f2fe';
+      fogColor = isSunset ? '#ffedd5' : '#f0f9ff';
+      fogDensity = 0.018;
+      groundColor = '#78716c';
+      groundType = 'flat';
+      ambientColor = '#fef3c7';
+      ambientIntensity = 0.85;
+      sunColor = '#fde68a';
+      sunIntensity = 1.55;
+      cameraMode = 'pan';
+      cameraHeight = 2.9;
+      cameraDistance = 8.4;
+      lookAtY = 1.35;
+      particles = 'none';
+
+      // Traditional market stalls lining the street
+      const stallColors = ['#dc2626', '#0d9488', '#ea580c', '#2563eb'];
+      objects.push(
+        { type: 'market-stall', position: [0, 0, -1.2], scale: [1.15, 1.15, 1.15], color: stallColors[0] },
+        { type: 'market-stall', position: [-3.8, 0, -1.5], rotation: [0, 0.18, 0], scale: [1.05, 1.05, 1.05], color: stallColors[1] },
+        { type: 'market-stall', position: [3.8, 0, -1.5], rotation: [0, -0.18, 0], scale: [1.05, 1.05, 1.05], color: stallColors[2] },
+        { type: 'market-stall', position: [-6.6, 0, 1.6], rotation: [0, 0.9, 0], scale: [1.0, 1.0, 1.0], color: stallColors[3] },
+        { type: 'tree', position: [-5.8, 0, -4.2], scale: [1.1, 1.2, 1.1], color: '#16a34a' },
+        { type: 'tree', position: [6.0, 0, -4.0], scale: [1.2, 1.3, 1.2], color: '#15803d' },
+        { type: 'house', position: [0.5, 0, -6.5], scale: [1.5, 1.4, 1.3], color: '#fef3c7', emissive: '#fbbf24' },
+        { type: 'cloud', position: [-3.5, 6.2, -5], scale: [1.2, 0.8, 1.0], color: '#ffffff', animate: 'float' },
+        { type: 'cloud', position: [4.2, 6.6, -6], scale: [1.3, 0.85, 1.0], color: '#ffffff', animate: 'float' }
+      );
+
+      // Interacting 3D Stickmen: Shopper walks up to stall & buys from Vendor!
+      actors.push(
+        {
+          id: 'main-shopper',
+          role: 'main',
+          hasBlangkon: true,
+          shirtColor: '#f8fafc',
+          sarungColor: '#9f1239',
+          startPosition: [-3.6, 0, 1.8],
+          endPosition: [-0.25, 0, 0.65],
+          facingYaw: Math.PI,
+          action: actionOverride || 'shop',
+          heldItem: 'shopping-bag',
+          speechBubble: 'Beli buahnya pak!',
+        },
+        {
+          id: 'market-vendor',
+          role: 'vendor',
+          hasBlangkon: false,
+          shirtColor: '#0f766e',
+          sarungColor: '#1e293b',
+          startPosition: [0.1, 0, -1.75],
+          facingYaw: 0,
+          action: 'talk',
+          heldItem: 'none',
+          speechBubble: 'Silakan, segar-segar!',
+        }
+      );
+      break;
+    }
+
     case 'cyberpunk': {
       skyTop = '#050816';
       skyBottom = '#2e1065';
@@ -516,6 +604,104 @@ export function generatePrompt3DSceneLocal(
   if (wantsSnow) particles = 'snow';
   if (wantsRain) particles = 'rain';
 
+  // Universal 3D Stickman actor & interaction injection
+  const mentionsCharacter =
+    /(stickman|stikman|orang|karakter|menjelaskan|jelaskan|presentasi|berjalan|jalan|belanja|ngobrol|bicara|teman|dua|berdua|kopi|lompat|senang|rayakan|melambai|halo)/.test(
+      lower
+    ) ||
+    theme === 'studio' ||
+    Boolean(actionOverride);
+
+  if (actors.length === 0 && mentionsCharacter) {
+    const resolvedAction = actionOverride || detectActorAction(lower, theme);
+    const wantsWhiteboard =
+      resolvedAction === 'explain' || /(papan|materi|presentasi|menjelaskan|kelas)/.test(lower);
+    if (wantsWhiteboard && !hasType('whiteboard')) {
+      objects.push({
+        type: 'whiteboard',
+        position: [1.65, 0, -0.4],
+        rotation: [0, -0.22, 0],
+        scale: [1.15, 1.15, 1.15],
+        color: '#f8fafc',
+        emissive: '#38bdf8',
+      });
+    }
+
+    const startPos: [number, number, number] =
+      resolvedAction === 'walk'
+        ? [-3.8, 0, 2.0]
+        : resolvedAction === 'shop'
+          ? [-3.4, 0, 2.0]
+          : resolvedAction === 'explain'
+            ? [-0.55, 0, 0.7]
+            : [-1.1, 0, 1.4];
+    const endPos: [number, number, number] | undefined =
+      resolvedAction === 'walk'
+        ? [3.8, 0, 2.0]
+        : resolvedAction === 'shop'
+          ? [-0.2, 0, 0.8]
+          : undefined;
+
+    actors.push({
+      id: 'main-stickman',
+      role: 'main',
+      hasBlangkon: true,
+      shirtColor: '#f8fafc',
+      sarungColor: '#9f1239',
+      startPosition: startPos,
+      endPosition: endPos,
+      facingYaw: resolvedAction === 'talk' ? 0.8 : 0,
+      action: resolvedAction,
+      heldItem:
+        resolvedAction === 'explain'
+          ? 'pointer'
+          : resolvedAction === 'shop'
+            ? 'shopping-bag'
+            : /(kopi|kafe|minum)/.test(lower)
+              ? 'coffee'
+              : 'none',
+      speechBubble:
+        resolvedAction === 'explain'
+          ? 'Perhatikan poin ini!'
+          : resolvedAction === 'shop'
+            ? 'Saya mau beli ini!'
+            : resolvedAction === 'talk'
+              ? 'Wah, keren banget!'
+              : resolvedAction === 'celebrate'
+                ? 'Berhasil! Hore!'
+                : resolvedAction === 'wave'
+                  ? 'Halo semuanya!'
+                  : undefined,
+    });
+
+    // Add partner stickman when talking / two characters mentioned
+    if (resolvedAction === 'talk' || /(teman|dua|berdua|penjual|partner|dialog)/.test(lower)) {
+      actors.push({
+        id: 'friend-stickman',
+        role: 'friend',
+        hasBlangkon: false,
+        shirtColor: '#38bdf8',
+        sarungColor: '#065f46',
+        startPosition: [1.2, 0, 1.4],
+        facingYaw: -0.8,
+        action: 'talk',
+        heldItem: /(kopi|kafe|minum)/.test(lower) ? 'coffee' : 'none',
+        speechBubble: 'Setuju banget!',
+      });
+    }
+  } else if (actionOverride && actors.length > 0) {
+    actors[0] = {
+      ...actors[0],
+      action: actionOverride,
+      endPosition:
+        actionOverride === 'walk'
+          ? [3.6, 0, 1.8]
+          : actionOverride === 'shop'
+            ? [-0.25, 0, 0.65]
+            : actors[0].endPosition,
+    };
+  }
+
   return {
     prompt: clean,
     title: makeTitleFromPrompt(clean),
@@ -537,13 +723,14 @@ export function generatePrompt3DSceneLocal(
     lookAtY,
     particles,
     objects,
+    actors,
   };
 }
 
 const ALLOWED_TYPES = new Set<Prompt3DObjectType>([
   'building', 'tree', 'pine-tree', 'palm-tree', 'mountain', 'planet', 'rocket', 'car',
   'house', 'table', 'chair', 'lamp', 'robot', 'crystal', 'cloud', 'island', 'pyramid',
-  'box', 'sphere', 'cylinder', 'cone', 'torus',
+  'market-stall', 'whiteboard', 'box', 'sphere', 'cylinder', 'cone', 'torus',
 ]);
 
 /**
@@ -552,10 +739,15 @@ const ALLOWED_TYPES = new Set<Prompt3DObjectType>([
  */
 export async function generatePrompt3DScene(
   prompt: string,
-  options: { geminiApiKey?: string; seedOffset?: number; cameraOverride?: Prompt3DCameraMode } = {}
+  options: {
+    geminiApiKey?: string;
+    seedOffset?: number;
+    cameraOverride?: Prompt3DCameraMode;
+    actionOverride?: Prompt3DActorAction;
+  } = {}
 ): Promise<{ spec: Prompt3DSceneSpec; source: 'gemini' | 'local' }> {
-  const { geminiApiKey, seedOffset = 1, cameraOverride } = options;
-  const fallback = generatePrompt3DSceneLocal(prompt, seedOffset, cameraOverride);
+  const { geminiApiKey, seedOffset = 1, cameraOverride, actionOverride } = options;
+  const fallback = generatePrompt3DSceneLocal(prompt, seedOffset, cameraOverride, actionOverride);
 
   const key = (geminiApiKey || '').trim();
   if (!key) {
