@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { Upload, Trash2, Image as ImageIcon, Sparkles } from 'lucide-react';
+import { Upload, Trash2, Image as ImageIcon, Sparkles, Box } from 'lucide-react';
 import type { KenBurnsMotion, VideoClip } from '../../types/editor';
 import { formatTime } from '../../utils/time';
 import { processVideoFile } from '../../utils/media';
@@ -12,6 +12,7 @@ interface MediaTabProps {
   selectedClipId: string | null;
   setSelectedClipId: (id: string | null) => void;
   onOpenSceneGenerator?: () => void;
+  onOpenPrompt3D?: () => void;
 }
 
 export const MediaTab: React.FC<MediaTabProps> = ({
@@ -20,6 +21,7 @@ export const MediaTab: React.FC<MediaTabProps> = ({
   selectedClipId,
   setSelectedClipId,
   onOpenSceneGenerator,
+  onOpenPrompt3D,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
@@ -98,6 +100,17 @@ export const MediaTab: React.FC<MediaTabProps> = ({
         <span>Ambil &amp; Kelola Video</span>
         <span className="text-xs text-gray-400 font-normal">{clips.length} klip</span>
       </h2>
+
+      {onOpenPrompt3D && (
+        <button
+          type="button"
+          onClick={onOpenPrompt3D}
+          className="w-full mb-2 py-2 px-3 rounded-xl bg-gradient-to-r from-violet-500/20 to-cyan-500/20 hover:from-violet-500/30 hover:to-cyan-500/30 border border-violet-400/50 text-violet-100 text-[11px] font-bold flex items-center justify-center space-x-1.5 transition-all"
+        >
+          <Box className="w-3.5 h-3.5 text-violet-300" />
+          <span>Prompt → 3D Scene (Per Adegan)</span>
+        </button>
+      )}
 
       {onOpenSceneGenerator && (
         <button

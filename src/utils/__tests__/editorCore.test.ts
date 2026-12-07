@@ -12,6 +12,7 @@ import { collectActiveBlobUrls, revokeUnusedBlobUrls } from '../blobUrlManager';
 import { formatTime } from '../time';
 import { formatSrtTimestamp, generateSrtContent } from '../srt';
 import { buildTimelineFromSceneDrafts, parseScriptToScenes } from '../sceneGenerator';
+import { generatePrompt3DSceneLocal } from '../prompt3dGenerator';
 
 const makeClip = (overrides: Partial<VideoClip> = {}): VideoClip => ({
   id: 'c1',
@@ -228,5 +229,24 @@ describe('sceneGenerator', () => {
     expect(subtitles[0].startTime).toBe(0);
     expect(subtitles[0].karaokeHighlight).toBe(true);
     expect(subtitles[1].startTime).toBeCloseTo(clips[0].duration, 2);
+  });
+});
+
+describe('prompt3dGenerator', () => {
+  it('generates cyberpunk 3D world with buildings, cars, and neon grid', () => {
+    const spec = generatePrompt3DSceneLocal('Kota cyberpunk malam hari dengan hujan');
+    expect(spec.groundType).toBe('grid');
+    expect(spec.particles).toBe('rain');
+    expect(spec.objects.some((o) => o.type === 'building')).toBe(true);
+    expect(spec.objects.some((o) => o.type === 'car')).toBe(true);
+  });
+
+  it('generates space 3D world with planet, rocket, stars, and injects explicit robot keyword', () => {
+    const spec = generatePrompt3DSceneLocal('Planet saturnus luar angkasa dengan robot dan kristal');
+    expect(spec.groundType).toBe('none');
+    expect(spec.particles).toBe('stars');
+    expect(spec.objects.some((o) => o.type === 'planet')).toBe(true);
+    expect(spec.objects.some((o) => o.type === 'rocket')).toBe(true);
+    expect(spec.objects.some((o) => o.type === 'robot')).toBe(true);
   });
 });

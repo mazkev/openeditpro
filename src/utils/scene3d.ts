@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { Prompt3DSceneController } from './prompt3dRenderer';
 import type {
   SarungPattern,
   Scene3DConfig,
@@ -3249,6 +3250,7 @@ export class Scene3DRenderer {
   private renderer: THREE.WebGLRenderer;
   private scene: THREE.Scene;
   private camera: THREE.PerspectiveCamera;
+  private prompt3dController: Prompt3DSceneController | null = null;
   private keyLight: THREE.DirectionalLight;
   private rimLight: THREE.DirectionalLight;
   private hemiLight: THREE.HemisphereLight;
@@ -3619,6 +3621,21 @@ export class Scene3DRenderer {
     options?: { mouthOpen?: number | null }
   ): void {
     const safeDur = Math.max(0.1, durationSec);
+    if (config.mode === 'prompt3d' && config.prompt3dSpec) {
+      if (!this.prompt3dController) {
+        this.prompt3dController = new Prompt3DSceneController();
+      }
+      this.prompt3dController.render(
+        this.renderer,
+        this.camera,
+        config.prompt3dSpec,
+        timeSec,
+        safeDur,
+        config.animationSpeed || 1
+      );
+      return;
+    }
+
     const progress = Math.max(0, Math.min(1, timeSec / safeDur));
     const animTime = timeSec * (config.animationSpeed || 1);
 
@@ -3998,6 +4015,8 @@ export class Scene3DRenderer {
     this.stickman2DMat.dispose();
     this.partnerTex.dispose();
     this.partner2DMat.dispose();
+    this.prompt3dController?.dispose();
+    this.prompt3dController = null;
     this.renderer.dispose();
   }
 }

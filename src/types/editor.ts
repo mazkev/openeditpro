@@ -159,8 +159,71 @@ export type StoryProp3D =
 
 export type AmbientEffect3D = 'auto' | 'sparkles' | 'confetti' | 'music-notes' | 'none';
 
+export type Prompt3DObjectType =
+  | 'building'
+  | 'tree'
+  | 'pine-tree'
+  | 'palm-tree'
+  | 'mountain'
+  | 'planet'
+  | 'rocket'
+  | 'car'
+  | 'house'
+  | 'table'
+  | 'chair'
+  | 'lamp'
+  | 'robot'
+  | 'crystal'
+  | 'cloud'
+  | 'island'
+  | 'pyramid'
+  | 'box'
+  | 'sphere'
+  | 'cylinder'
+  | 'cone'
+  | 'torus';
+
+export type Prompt3DAnimation = 'none' | 'float' | 'spin' | 'drive' | 'pulse' | 'orbit';
+export type Prompt3DCameraMode = 'orbit' | 'flythrough' | 'dolly-in' | 'pan' | 'low-angle';
+export type Prompt3DParticleMode = 'none' | 'stars' | 'rain' | 'snow' | 'fireflies' | 'neon-dust';
+
+export interface Prompt3DObject {
+  type: Prompt3DObjectType;
+  position: [number, number, number];
+  rotation?: [number, number, number];
+  scale: [number, number, number];
+  color: string;
+  emissive?: string;
+  metalness?: number;
+  roughness?: number;
+  animate?: Prompt3DAnimation;
+}
+
+export interface Prompt3DSceneSpec {
+  prompt: string;
+  title: string;
+  skyTop: string;
+  skyBottom: string;
+  fogColor: string;
+  fogDensity: number;
+  groundColor: string;
+  groundType: 'flat' | 'grid' | 'water' | 'hills' | 'none';
+  ambientColor: string;
+  ambientIntensity: number;
+  sunColor: string;
+  sunIntensity: number;
+  sunPosition: [number, number, number];
+  accentColor?: string;
+  cameraMode: Prompt3DCameraMode;
+  cameraHeight: number;
+  cameraDistance: number;
+  lookAtY: number;
+  particles: Prompt3DParticleMode;
+  objects: Prompt3DObject[];
+}
+
 export interface Scene3DConfig {
-  mode: 'stickman' | 'glb';
+  mode: 'stickman' | 'glb' | 'prompt3d';
   pose: StickmanPose;
   characterColor: string;
   stageTheme: StageTheme3D;
@@ -180,6 +243,7 @@ export interface Scene3DConfig {
   partnerPose?: StickmanPose;
   activeSpeaker?: 'main' | 'partner' | 'both';
   diorama25d?: boolean;
+  prompt3dSpec?: Prompt3DSceneSpec;
 }
 
 export const STORY_PROPS_3D: {

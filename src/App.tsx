@@ -20,6 +20,9 @@ const AutoSubtitleModal = lazy(() =>
 const SceneGeneratorModal = lazy(() =>
   import('./components/SceneGeneratorModal').then((m) => ({ default: m.SceneGeneratorModal }))
 );
+const Prompt3DModal = lazy(() =>
+  import('./components/Prompt3DModal').then((m) => ({ default: m.Prompt3DModal }))
+);
 
 export function App() {
   const [projectName, setProjectName] = useState('Proyek OpenEdit');
@@ -65,6 +68,7 @@ export function App() {
   const [isExportModalOpen, setIsExportModalOpen] = useState<boolean>(false);
   const [isAutoSubtitleModalOpen, setIsAutoSubtitleModalOpen] = useState<boolean>(false);
   const [isSceneGeneratorOpen, setIsSceneGeneratorOpen] = useState<boolean>(false);
+  const [isPrompt3DOpen, setIsPrompt3DOpen] = useState<boolean>(false);
 
   // Calculate Total Timeline Duration
   const totalDuration = clips.reduce((acc, c) => acc + Math.max(0, c.trimEnd - c.trimStart), 0);
@@ -308,6 +312,13 @@ export function App() {
   const handleCloseAutoSubtitle = useCallback(() => setIsAutoSubtitleModalOpen(false), []);
   const handleOpenSceneGenerator = useCallback(() => setIsSceneGeneratorOpen(true), []);
   const handleCloseSceneGenerator = useCallback(() => setIsSceneGeneratorOpen(false), []);
+  const handleOpenPrompt3D = useCallback(() => setIsPrompt3DOpen(true), []);
+  const handleClosePrompt3D = useCallback(() => setIsPrompt3DOpen(false), []);
+  const handleAddPrompt3DClip = useCallback((clip: VideoClip) => {
+    setIsPlaying(false);
+    setClips((prev) => [...prev, clip]);
+    setSelectedClipId(clip.id);
+  }, []);
   const handleApplyGeneratedScenes = useCallback(
     (result: SceneGeneratorResult) => {
       if (result.clips.length === 0) return;
@@ -463,6 +474,7 @@ export function App() {
           onSplitClip={handleSplitClip}
           onOpenAutoSubtitle={handleOpenAutoSubtitle}
           onOpenSceneGenerator={handleOpenSceneGenerator}
+          onOpenPrompt3D={handleOpenPrompt3D}
           bgm={bgm}
           setBgm={setBgm}
           activeTab={sidebarTab}
@@ -556,6 +568,17 @@ export function App() {
             isOpen={isSceneGeneratorOpen}
             onClose={handleCloseSceneGenerator}
             onApplyScenes={handleApplyGeneratedScenes}
+          />
+        </Suspense>
+      )}
+
+      {/* Prompt -> 3D Scene Generator Modal (Lazy-loaded) */}
+      {isPrompt3DOpen && (
+        <Suspense fallback={null}>
+          <Prompt3DModal
+            isOpen={isPrompt3DOpen}
+            onClose={handleClosePrompt3D}
+            onAdd3DClip={handleAddPrompt3DClip}
           />
         </Suspense>
       )}

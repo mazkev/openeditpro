@@ -186,6 +186,7 @@ interface SidebarProps {
   onSplitClip: (clipId: string, splitTime: number) => void;
   onOpenAutoSubtitle: () => void;
   onOpenSceneGenerator?: () => void;
+  onOpenPrompt3D?: () => void;
   bgm?: BackgroundMusic | null;
   setBgm?: React.Dispatch<React.SetStateAction<BackgroundMusic | null>>;
   activeTab?: TabType;
@@ -224,6 +225,7 @@ const SidebarComponent: React.FC<SidebarProps> = ({
   onSplitClip,
   onOpenAutoSubtitle,
   onOpenSceneGenerator,
+  onOpenPrompt3D,
   bgm,
   setBgm,
   activeTab: controlledActiveTab,
@@ -790,7 +792,7 @@ const SidebarComponent: React.FC<SidebarProps> = ({
         if (s.cameraPreset) setCamera3d(s.cameraPreset);
         if (s.animationSpeed) setSpeed3d(s.animationSpeed);
         if (s.factBadgeText !== undefined) setFactBadge3d(s.factBadgeText);
-        if (s.mode) setMode3d(s.mode);
+        if (s.mode === 'stickman' || s.mode === 'glb') setMode3d(s.mode);
         if (s.characterStyle) setCharacterStyle3d(s.characterStyle);
         if (s.sarungPattern) setSarungPattern3d(s.sarungPattern);
         if (s.storyProp) setProp3d(s.storyProp);
@@ -932,6 +934,7 @@ const SidebarComponent: React.FC<SidebarProps> = ({
             selectedClipId={selectedClipId}
             setSelectedClipId={setSelectedClipId}
             onOpenSceneGenerator={onOpenSceneGenerator}
+            onOpenPrompt3D={onOpenPrompt3D}
           />
         )}
 
@@ -952,6 +955,17 @@ const SidebarComponent: React.FC<SidebarProps> = ({
                 Animasi 2D Si Stickman Blangkon khas konten fakta unik & edukasi, lengkap dengan ilustrasi objek cerita dan balon kata.
               </p>
             </div>
+
+            {onOpenPrompt3D && (
+              <button
+                type="button"
+                onClick={onOpenPrompt3D}
+                className="w-full py-2.5 px-3 rounded-xl bg-gradient-to-r from-violet-500/25 to-cyan-500/25 hover:from-violet-500/35 hover:to-cyan-500/35 border border-violet-400/50 text-violet-100 text-xs font-bold flex items-center justify-center space-x-2 shadow-md transition-all active:scale-[0.98]"
+              >
+                <Box className="w-4 h-4 text-violet-300" />
+                <span>🧊 Prompt → Generate Adegan 3D (Per Scene)</span>
+              </button>
+            )}
 
             {onOpenSceneGenerator && (
               <button
