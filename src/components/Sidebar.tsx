@@ -5163,11 +5163,15 @@ export const Sidebar = React.memo(SidebarComponent, (prevProps, nextProps) => {
   if (prevProps.watermark !== nextProps.watermark) return false;
   if (prevProps.voiceovers !== nextProps.voiceovers) return false;
   if (prevProps.activeTab !== nextProps.activeTab) return false;
+  if (prevProps.selectedTransitionCutIndex !== nextProps.selectedTransitionCutIndex) return false;
   if (prevProps.bgm !== nextProps.bgm) return false;
   if (prevProps.totalDuration !== nextProps.totalDuration) return false;
 
-  // Throttle currentTime updates in Sidebar during fast playback ticks to prevent UI stutter
-  if (Math.abs(prevProps.currentTime - nextProps.currentTime) >= 0.5) return false;
+  // Only re-render Sidebar on currentTime ticks for tabs that display playhead time
+  const tabUsesCurrentTime = nextProps.activeTab === 'edit' || nextProps.activeTab === 'voiceover';
+  if (tabUsesCurrentTime && Math.abs(prevProps.currentTime - nextProps.currentTime) >= 0.5) {
+    return false;
+  }
 
   return true;
 });

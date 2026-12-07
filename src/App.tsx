@@ -6,10 +6,12 @@ import { PreviewPlayer } from './components/PreviewPlayer';
 import { Timeline } from './components/Timeline';
 import { ExportModal } from './components/ExportModal';
 import { AutoSubtitleModal } from './components/AutoSubtitleModal';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import type { VideoClip, Subtitle, Watermark, Voiceover, AspectRatio, BackgroundMusic, ExportConfig } from './types/editor';
 import { exportVideo } from './utils/exportVideo';
 import type { ExportProgress } from './utils/exportVideo';
 import { createSampleVideo } from './utils/media';
+import { collectActiveBlobUrls, revokeUnusedBlobUrls } from './utils/blobUrlManager';
 
 export function App() {
   const [projectName, setProjectName] = useState('Proyek OpenEdit');
@@ -297,6 +299,26 @@ export function App() {
     setSubtitles((prev) => [...prev, ...newSubs]);
   }, []);
   const handleOpenMusicTab = useCallback(() => setSidebarTab('music'), []);
+  const handlePlayPreview = useCallback(() => setIsPlaying(true), []);
+  const handleOpenTransitionTab = useCallback((cutIdx: number) => {
+    setSelectedTransitionCutIndex(cutIdx);
+    setSidebarTab('transition');
+  }, []);
+
+  // Automatically revoke unused blob: Object URLs to prevent memory leaks
+  const activeBlobUrlsRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    const currentBlobUrls = collectActiveBlobUrls(clips, voiceovers, bgm, watermark);
+    revokeUnusedBlobUrls(activeBlobUrlsRef.current, currentBlobUrls);
+    activeBlobUrlsRef.current = currentBlobUrls;
+  }, [clips, voiceovers, bgm, watermark]);
+
+  useEffect(() => {
+    return () => {
+      revokeUnusedBlobUrls(activeBlobUrlsRef.current, new Set());
+      activeBlobUrlsRef.current = new Set();
+    };
+  }, []);
 
   // Performance refs to allow single-registration event listeners without tearing down on playback ticks
   const currentTimeRef = useRef(currentTime);
@@ -396,25 +418,30 @@ export function App() {
           setActiveTab={setSidebarTab}
           selectedTransitionCutIndex={selectedTransitionCutIndex}
           setSelectedTransitionCutIndex={setSelectedTransitionCutIndex}
-          onPlayPreview={() => setIsPlaying(true)}
+          onPlayPreview={handlePlayPreview}
           onExtractAudio={handleExtractAudio}
           onToggleMuteClip={handleToggleMuteClip}
         />
 
         {/* Center Canvas Preview Player */}
-        <PreviewPlayer
-          clips={clips}
-          subtitles={subtitles}
-          watermark={watermark}
-          voiceovers={voiceovers}
-          aspectRatio={aspectRatio}
-          currentTime={currentTime}
-          setCurrentTime={setCurrentTime}
-          isPlaying={isPlaying}
-          setIsPlaying={setIsPlaying}
-          totalDuration={totalDuration}
-          bgm={bgm}
-        />
+        <ErrorBoundary
+          title="Preview Mengalami Gangguan"
+          fallbackHint="Kemungkinan error WebGL atau media browser. Klik Coba Lagi untuk memulihkan preview tanpa kehilangan timeline Anda."
+        >
+          <PreviewPlayer
+            clips={clips}
+            subtitles={subtitles}
+            watermark={watermark}
+            voiceovers={voiceovers}
+            aspectRatio={aspectRatio}
+            currentTime={currentTime}
+            setCurrentTime={setCurrentTime}
+            isPlaying={isPlaying}
+            setIsPlaying={setIsPlaying}
+            totalDuration={totalDuration}
+            bgm={bgm}
+          />
+        </ErrorBoundary>
       </div>
 
       {/* Bottom Timeline Tracks */}
@@ -436,10 +463,7 @@ export function App() {
         bgm={bgm}
         setBgm={setBgm}
         onOpenMusicTab={handleOpenMusicTab}
-        onOpenTransitionTab={(cutIdx) => {
-          setSelectedTransitionCutIndex(cutIdx);
-          setSidebarTab('transition');
-        }}
+        onOpenTransitionTab={handleOpenTransitionTab}
         onExtractAudio={handleExtractAudio}
         onToggleMuteClip={handleToggleMuteClip}
       />
