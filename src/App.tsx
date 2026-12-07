@@ -1,17 +1,21 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
 import { Navbar } from './components/Navbar';
 import { Sidebar } from './components/Sidebar';
 import type { TabType } from './components/Sidebar';
 import { PreviewPlayer } from './components/PreviewPlayer';
 import { Timeline } from './components/Timeline';
-import { ExportModal } from './components/ExportModal';
-import { AutoSubtitleModal } from './components/AutoSubtitleModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import type { VideoClip, Subtitle, Watermark, Voiceover, AspectRatio, BackgroundMusic, ExportConfig } from './types/editor';
-import { exportVideo } from './utils/exportVideo';
 import type { ExportProgress } from './utils/exportVideo';
 import { createSampleVideo } from './utils/media';
 import { collectActiveBlobUrls, revokeUnusedBlobUrls } from './utils/blobUrlManager';
+
+const ExportModal = lazy(() =>
+  import('./components/ExportModal').then((m) => ({ default: m.ExportModal }))
+);
+const AutoSubtitleModal = lazy(() =>
+  import('./components/AutoSubtitleModal').then((m) => ({ default: m.AutoSubtitleModal }))
+);
 
 export function App() {
   const [projectName, setProjectName] = useState('Proyek OpenEdit');
@@ -265,6 +269,8 @@ export function App() {
       setExportedBlob(null);
 
       try {
+        setExportProgress({ progress: 2, status: 'Memuat modul export video...' });
+        const { exportVideo } = await import('./utils/exportVideo');
         const blob = await exportVideo(
           clips,
           subtitles,
@@ -468,27 +474,35 @@ export function App() {
         onToggleMuteClip={handleToggleMuteClip}
       />
 
-      {/* Export Modal with Resolution & Sharpening Enhancer */}
-      <ExportModal
-        isOpen={isExportModalOpen}
-        onClose={handleCloseExport}
-        progress={exportProgress}
-        exportedBlob={exportedBlob}
-        projectName={projectName}
-        isExporting={isExporting}
-        aspectRatio={aspectRatio}
-        onStartExport={handleStartExport}
-      />
+      {/* Export Modal with Resolution & Sharpening Enhancer (Lazy-loaded) */}
+      {isExportModalOpen && (
+        <Suspense fallback={null}>
+          <ExportModal
+            isOpen={isExportModalOpen}
+            onClose={handleCloseExport}
+            progress={exportProgress}
+            exportedBlob={exportedBlob}
+            projectName={projectName}
+            isExporting={isExporting}
+            aspectRatio={aspectRatio}
+            onStartExport={handleStartExport}
+          />
+        </Suspense>
+      )}
 
-      {/* Auto Subtitle (Speech-to-Text) Modal */}
-      <AutoSubtitleModal
-        isOpen={isAutoSubtitleModalOpen}
-        onClose={handleCloseAutoSubtitle}
-        clips={clips}
-        voiceovers={voiceovers}
-        onApplySubtitles={handleApplySubtitles}
-        totalDuration={totalDuration}
-      />
+      {/* Auto Subtitle (Speech-to-Text) Modal (Lazy-loaded) */}
+      {isAutoSubtitleModalOpen && (
+        <Suspense fallback={null}>
+          <AutoSubtitleModal
+            isOpen={isAutoSubtitleModalOpen}
+            onClose={handleCloseAutoSubtitle}
+            clips={clips}
+            voiceovers={voiceovers}
+            onApplySubtitles={handleApplySubtitles}
+            totalDuration={totalDuration}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

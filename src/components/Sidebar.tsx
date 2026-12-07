@@ -22,17 +22,14 @@ import {
   Sliders,
   Music,
   Check,
-  Disc,
   VolumeX,
   Box,
-  Image as ImageIcon,
 } from 'lucide-react';
 import type {
   VideoClip,
   Subtitle,
   Watermark,
   Voiceover,
-  WatermarkPosition,
   BackgroundMusic,
   TransitionType,
   StickmanPose,
@@ -63,8 +60,11 @@ import {
   type CartoonSfxId,
 } from '../utils/sfx';
 import { generateFreeAiStoryboard, buildFreeAiImageUrl } from '../utils/aiStory';
+import { MediaTab } from './sidebar/MediaTab';
+import { WatermarkTab } from './sidebar/WatermarkTab';
+import { MusicTab } from './sidebar/MusicTab';
 import { formatTime } from '../utils/time';
-import { processVideoFile, processAudioFile } from '../utils/media';
+import { processAudioFile } from '../utils/media';
 import {
   AVAILABLE_VOICES,
   VOICE_EFFECTS,
@@ -76,7 +76,6 @@ import {
   type VoiceEffectPreset,
 } from '../utils/tts';
 import {
-  BGM_PRESETS,
   generateBgmAudio,
   playBgmPreview,
   stopBgmPreview,
@@ -318,13 +317,8 @@ const SidebarComponent: React.FC<SidebarProps> = ({
     }
   }, []);
 
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const imageInputRef = useRef<HTMLInputElement>(null);
-  const [slideDuration, setSlideDuration] = useState<number>(4);
-  const [autoSlideTransition, setAutoSlideTransition] = useState<boolean>(true);
   const audioInputRef = useRef<HTMLInputElement>(null);
   const bgmUploadRef = useRef<HTMLInputElement>(null);
-  const watermarkImgRef = useRef<HTMLInputElement>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
   const recordTimerRef = useRef<number | null>(null);
@@ -409,68 +403,6 @@ const SidebarComponent: React.FC<SidebarProps> = ({
     }
   };
 
-  // Handle Video Upload
-  const handleVideoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (!files || files.length === 0) return;
-
-    for (let i = 0; i < files.length; i++) {
-      const file = files[i];
-      try {
-        const { url, duration, thumbnailUrl } = await processVideoFile(file);
-        const newClip: VideoClip = {
-          id: `clip-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
-          name: file.name,
-          url,
-          duration,
-          trimStart: 0,
-          trimEnd: duration,
-          thumbnailUrl,
-          volume: 1,
-          speed: 1,
-        };
-        setClips((prev) => [...prev, newClip]);
-        if (!selectedClipId) setSelectedClipId(newClip.id);
-      } catch {
-        alert(`Gagal memuat file ${file.name}`);
-      }
-    }
-    if (fileInputRef.current) fileInputRef.current.value = '';
-  };
-
-  // Handle Image Upload (Slideshow)
-  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (!files || files.length === 0) return;
-
-    const newImageClips: VideoClip[] = [];
-    for (let i = 0; i < files.length; i++) {
-      const file = files[i];
-      if (!file.type.startsWith('image/')) continue;
-      const url = URL.createObjectURL(file);
-      newImageClips.push({
-        id: `img-clip-${Date.now()}-${i}-${Math.random().toString(36).substring(2, 7)}`,
-        name: file.name,
-        url,
-        duration: slideDuration,
-        trimStart: 0,
-        trimEnd: slideDuration,
-        thumbnailUrl: url,
-        volume: 0,
-        speed: 1,
-        clipType: 'image',
-        ...(autoSlideTransition ? { transition: { type: 'fade', duration: 0.5 } } : {}),
-      });
-    }
-
-    if (newImageClips.length > 0) {
-      setClips((prev) => [...prev, ...newImageClips]);
-      if (!selectedClipId) setSelectedClipId(newImageClips[0].id);
-    }
-
-    if (imageInputRef.current) imageInputRef.current.value = '';
-  };
-
   // Handle Audio Upload
   const handleAudioUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
@@ -543,19 +475,6 @@ const SidebarComponent: React.FC<SidebarProps> = ({
         clearInterval(recordTimerRef.current);
         recordTimerRef.current = null;
       }
-    }
-  };
-
-  // Watermark Image Upload
-  const handleWatermarkImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      const url = URL.createObjectURL(file);
-      setWatermark((prev) => ({
-        ...prev,
-        type: 'image',
-        imageUrl: url,
-      }));
     }
   };
 
@@ -1002,141 +921,12 @@ const SidebarComponent: React.FC<SidebarProps> = ({
       <div className="flex-1 flex flex-col h-full overflow-hidden p-4">
         {/* TAB 1: MEDIA */}
         {activeTab === 'media' && (
-          <div className="flex flex-col h-full">
-            <h2 className="text-sm font-bold text-gray-200 mb-3 flex items-center justify-between">
-              <span>Ambil & Kelola Video</span>
-              <span className="text-xs text-gray-400 font-normal">{clips.length} klip</span>
-            </h2>
-
-            {/* Upload Area: Video & Gambar Slideshow */}
-            <div className="grid grid-cols-2 gap-2 mb-3">
-              <div
-                onClick={() => fileInputRef.current?.click()}
-                className="border-2 border-dashed border-[#2f3242] hover:border-teal-500/70 bg-[#191b22] hover:bg-[#1f222c] rounded-xl p-3.5 flex flex-col items-center justify-center cursor-pointer transition-all text-center group"
-              >
-                <div className="w-9 h-9 rounded-full bg-teal-500/10 group-hover:bg-teal-500/20 flex items-center justify-center text-teal-400 mb-1.5 transition-transform group-hover:scale-110">
-                  <Upload className="w-4 h-4" />
-                </div>
-                <p className="text-[11px] font-semibold text-gray-200">Unggah Video</p>
-                <p className="text-[10px] text-gray-400 mt-0.5">MP4, WebM, MOV</p>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="video/*"
-                  multiple
-                  onChange={handleVideoUpload}
-                  className="hidden"
-                />
-              </div>
-
-              <div
-                onClick={() => imageInputRef.current?.click()}
-                className="border-2 border-dashed border-[#2f3242] hover:border-amber-400/70 bg-[#191b22] hover:bg-[#1f222c] rounded-xl p-3.5 flex flex-col items-center justify-center cursor-pointer transition-all text-center group"
-              >
-                <div className="w-9 h-9 rounded-full bg-amber-500/10 group-hover:bg-amber-500/20 flex items-center justify-center text-amber-400 mb-1.5 transition-transform group-hover:scale-110">
-                  <ImageIcon className="w-4 h-4" />
-                </div>
-                <p className="text-[11px] font-semibold text-gray-200">Tambah Gambar</p>
-                <p className="text-[10px] text-gray-400 mt-0.5">JPG, PNG, WebP (Slideshow)</p>
-                <input
-                  ref={imageInputRef}
-                  type="file"
-                  accept="image/*"
-                  multiple
-                  onChange={handleImageUpload}
-                  className="hidden"
-                />
-              </div>
-            </div>
-
-            {/* Slideshow Settings Bar */}
-            <div className="bg-[#171820] border border-[#252834] rounded-lg px-2.5 py-2 mb-3 flex items-center justify-between gap-2 text-[11px]">
-              <div className="flex items-center space-x-1.5">
-                <span className="text-gray-400">Durasi Slide:</span>
-                <select
-                  value={slideDuration}
-                  onChange={(e) => setSlideDuration(Number(e.target.value))}
-                  className="bg-[#12131a] border border-[#2e3146] text-gray-200 rounded px-1.5 py-0.5 text-[11px] outline-none focus:border-amber-400"
-                >
-                  <option value={2}>2 dtk</option>
-                  <option value={3}>3 dtk</option>
-                  <option value={4}>4 dtk</option>
-                  <option value={5}>5 dtk</option>
-                  <option value={8}>8 dtk</option>
-                </select>
-              </div>
-              <label className="flex items-center space-x-1.5 text-gray-300 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={autoSlideTransition}
-                  onChange={(e) => setAutoSlideTransition(e.target.checked)}
-                  className="accent-amber-400 rounded"
-                />
-                <span>Fade Otomatis</span>
-              </label>
-            </div>
-
-            {/* Video List */}
-            <div className="flex-1 overflow-y-auto space-y-2 pr-1">
-              {clips.length === 0 ? (
-                <div className="text-center py-8 text-gray-500 text-xs">
-                  Belum ada video. Silakan upload video atau gunakan tombol "Muat Sampel Demo" di atas.
-                </div>
-              ) : (
-                clips.map((clip, index) => {
-                  const effectiveDur = Math.max(0, clip.trimEnd - clip.trimStart);
-                  const isSelected = clip.id === selectedClipId;
-                  return (
-                    <div
-                      key={clip.id}
-                      onClick={() => setSelectedClipId(clip.id)}
-                      className={`flex items-center space-x-3 p-2 rounded-lg cursor-pointer border transition-all ${
-                        isSelected
-                          ? 'bg-[#1f222c] border-teal-500/60 shadow-sm'
-                          : 'bg-[#171820] border-[#252834] hover:border-gray-600'
-                      }`}
-                    >
-                      <div className="w-16 h-10 bg-black rounded overflow-hidden flex-shrink-0 relative">
-                        {clip.thumbnailUrl ? (
-                          <img
-                            src={clip.thumbnailUrl}
-                            alt=""
-                            className="w-full h-full object-cover"
-                          />
-                        ) : (
-                          <div className="w-full h-full flex items-center justify-center text-gray-500 text-[10px]">
-                            Video
-                          </div>
-                        )}
-                        <span className="absolute bottom-0.5 right-0.5 bg-black/80 text-[9px] px-1 rounded text-gray-300">
-                          {formatTime(effectiveDur)}
-                        </span>
-                      </div>
-
-                      <div className="flex-1 min-w-0">
-                        <p className="text-xs font-semibold text-gray-200 truncate">{clip.name}</p>
-                        <p className="text-[10px] text-gray-400">
-                          Urutan #{index + 1} • {formatTime(clip.duration)}
-                        </p>
-                      </div>
-
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setClips((prev) => prev.filter((c) => c.id !== clip.id));
-                          if (selectedClipId === clip.id) setSelectedClipId(null);
-                        }}
-                        className="p-1 hover:text-red-400 text-gray-500 transition-colors"
-                        title="Hapus Klip"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  );
-                })
-              )}
-            </div>
-          </div>
+          <MediaTab
+            clips={clips}
+            setClips={setClips}
+            selectedClipId={selectedClipId}
+            setSelectedClipId={setSelectedClipId}
+          />
         )}
 
         {/* TAB: 3D STUDIO (STICKMAN FAKTA UNIK & GLB) */}
@@ -3984,152 +3774,7 @@ const SidebarComponent: React.FC<SidebarProps> = ({
 
         {/* TAB 4: WATERMARK */}
         {activeTab === 'watermark' && (
-          <div className="flex flex-col h-full overflow-y-auto pr-1 space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-bold text-gray-200">Watermark Video</h2>
-              <label className="relative inline-flex items-center cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={watermark.enabled}
-                  onChange={(e) =>
-                    setWatermark((prev) => ({ ...prev, enabled: e.target.checked }))
-                  }
-                  className="sr-only peer"
-                />
-                <div className="w-9 h-5 bg-gray-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-teal-500"></div>
-              </label>
-            </div>
-
-            <div className="bg-[#171820] p-3 rounded-xl border border-[#252834] space-y-3">
-              <span className="text-xs font-semibold text-gray-300 block">Tipe Watermark</span>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  onClick={() => setWatermark((prev) => ({ ...prev, type: 'text' }))}
-                  className={`py-1.5 rounded-lg text-xs font-medium border transition-colors ${
-                    watermark.type === 'text'
-                      ? 'bg-teal-500/20 text-teal-300 border-teal-500/50'
-                      : 'bg-[#20222d] text-gray-400 border-transparent hover:text-gray-200'
-                  }`}
-                >
-                  Teks
-                </button>
-                <button
-                  onClick={() => setWatermark((prev) => ({ ...prev, type: 'image' }))}
-                  className={`py-1.5 rounded-lg text-xs font-medium border transition-colors ${
-                    watermark.type === 'image'
-                      ? 'bg-teal-500/20 text-teal-300 border-teal-500/50'
-                      : 'bg-[#20222d] text-gray-400 border-transparent hover:text-gray-200'
-                  }`}
-                >
-                  Logo Gambar
-                </button>
-              </div>
-
-              {watermark.type === 'text' ? (
-                <div>
-                  <span className="text-[11px] text-gray-400 block mb-1">Teks Watermark:</span>
-                  <input
-                    type="text"
-                    value={watermark.text}
-                    onChange={(e) =>
-                      setWatermark((prev) => ({ ...prev, text: e.target.value }))
-                    }
-                    placeholder="misal: @CapCutCreator"
-                    className="w-full bg-[#101115] border border-[#2b2d3d] rounded-lg px-2.5 py-1.5 text-xs text-gray-200 outline-none focus:border-teal-500/60"
-                  />
-                </div>
-              ) : (
-                <div>
-                  <span className="text-[11px] text-gray-400 block mb-1">File Gambar Logo:</span>
-                  <input
-                    ref={watermarkImgRef}
-                    type="file"
-                    accept="image/*"
-                    onChange={handleWatermarkImageUpload}
-                    className="hidden"
-                  />
-                  <button
-                    onClick={() => watermarkImgRef.current?.click()}
-                    className="w-full py-2 bg-[#20222d] hover:bg-[#282a38] text-xs text-teal-300 font-medium rounded-lg border border-[#2f3244] flex items-center justify-center space-x-1.5"
-                  >
-                    <Upload className="w-3.5 h-3.5" />
-                    <span>{watermark.imageUrl ? 'Ganti Logo Gambar' : 'Pilih Logo PNG/JPG'}</span>
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {/* Position Picker */}
-            <div className="bg-[#171820] p-3 rounded-xl border border-[#252834] space-y-2">
-              <span className="text-xs font-semibold text-gray-300 block">Posisi Watermark</span>
-              <div className="grid grid-cols-3 gap-1.5">
-                {(
-                  [
-                    ['top-left', 'Kiri Atas'],
-                    ['center', 'Tengah'],
-                    ['top-right', 'Kanan Atas'],
-                    ['bottom-left', 'Kiri Bawah'],
-                    ['', ''],
-                    ['bottom-right', 'Kanan Bawah'],
-                  ] as [WatermarkPosition | '', string][]
-                ).map(([pos, label], i) => {
-                  if (!pos) return <div key={i} />;
-                  return (
-                    <button
-                      key={pos}
-                      onClick={() => setWatermark((prev) => ({ ...prev, position: pos }))}
-                      className={`py-1 px-1 rounded text-[11px] font-medium border transition-colors ${
-                        watermark.position === pos
-                          ? 'bg-teal-500 text-black border-teal-400 font-semibold'
-                          : 'bg-[#20222d] text-gray-400 border-transparent hover:text-gray-200'
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Sliders: Opacity & Scale */}
-            <div className="bg-[#171820] p-3 rounded-xl border border-[#252834] space-y-3">
-              <div>
-                <div className="flex justify-between text-[11px] text-gray-400 mb-1">
-                  <span>Transparansi (Opacity):</span>
-                  <span className="text-teal-400">{Math.round(watermark.opacity * 100)}%</span>
-                </div>
-                <input
-                  type="range"
-                  min="0.1"
-                  max="1"
-                  step="0.05"
-                  value={watermark.opacity}
-                  onChange={(e) =>
-                    setWatermark((prev) => ({ ...prev, opacity: parseFloat(e.target.value) }))
-                  }
-                  className="w-full accent-teal-400"
-                />
-              </div>
-
-              <div>
-                <div className="flex justify-between text-[11px] text-gray-400 mb-1">
-                  <span>Ukuran Skala:</span>
-                  <span className="text-teal-400">{watermark.scale}x</span>
-                </div>
-                <input
-                  type="range"
-                  min="0.5"
-                  max="2"
-                  step="0.1"
-                  value={watermark.scale}
-                  onChange={(e) =>
-                    setWatermark((prev) => ({ ...prev, scale: parseFloat(e.target.value) }))
-                  }
-                  className="w-full accent-teal-400"
-                />
-              </div>
-            </div>
-          </div>
+          <WatermarkTab watermark={watermark} setWatermark={setWatermark} />
         )}
 
         {/* TAB 5: NARASI SUARA */}
@@ -4894,262 +4539,18 @@ const SidebarComponent: React.FC<SidebarProps> = ({
 
         {/* TAB 6: MUSIK LATAR (BGM) */}
         {activeTab === 'music' && (
-          <div className="flex flex-col h-full overflow-y-auto pr-1 space-y-3.5">
-            <div>
-              <div className="flex items-center justify-between">
-                <h2 className="text-sm font-bold text-gray-200 flex items-center space-x-1.5">
-                  <Music className="w-4 h-4 text-purple-400" />
-                  <span>Musik Latar (BGM)</span>
-                </h2>
-                {bgm && (
-                  <span className="text-[10px] bg-purple-500/20 text-purple-300 border border-purple-500/40 px-2 py-0.5 rounded-full font-medium">
-                    1 Musik Aktif
-                  </span>
-                )}
-              </div>
-              <p className="text-[11px] text-gray-400 mt-0.5">
-                Tambahkan musik latar bebas royalti untuk menghidupkan suasana video Anda.
-              </p>
-            </div>
-
-            {/* ACTIVE BGM CARD */}
-            {bgm ? (
-              <div className="bg-gradient-to-br from-purple-950/40 via-[#181524] to-[#12131a] p-3 rounded-xl border border-purple-500/40 shadow-lg space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center space-x-2 min-w-0">
-                    <div className="w-8 h-8 rounded-lg bg-purple-500/20 border border-purple-500/40 flex items-center justify-center flex-shrink-0">
-                      <Disc className="w-4 h-4 text-purple-300 animate-spin" style={{ animationDuration: '4s' }} />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold text-white truncate">{bgm.name}</p>
-                      <p className="text-[10px] text-purple-300/80">
-                        {formatTime(bgm.duration)} · {bgm.loop ? '🔁 Loop Aktif' : 'Sekali Putar'}
-                      </p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setBgm && setBgm(null)}
-                    className="p-1.5 text-gray-400 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-colors"
-                    title="Hapus Musik Latar"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
-
-                {/* Volume Slider with Recommendation Note */}
-                <div className="bg-[#101116]/80 p-2.5 rounded-lg border border-purple-900/40 space-y-1.5">
-                  <div className="flex justify-between items-center text-[11px]">
-                    <span className="text-gray-300 font-medium flex items-center space-x-1">
-                      <Volume2 className="w-3.5 h-3.5 text-purple-400" />
-                      <span>Volume Musik Latar:</span>
-                    </span>
-                    <span className="text-purple-300 font-mono font-bold">
-                      {Math.round((bgm.volume ?? 0.2) * 100)}%
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min="0"
-                    max="1"
-                    step="0.05"
-                    value={bgm.volume ?? 0.2}
-                    onChange={(e) => {
-                      const val = parseFloat(e.target.value);
-                      if (setBgm) {
-                        setBgm((prev) => (prev ? { ...prev, volume: val } : null));
-                      }
-                    }}
-                    className="w-full accent-purple-400"
-                  />
-                  <div className="flex justify-between items-center text-[10px] text-gray-400 pt-0.5">
-                    <span className="text-purple-300/90 font-medium">✨ Disarankan 15% - 25%</span>
-                    <span>agar suara narasi tetap jelas</span>
-                  </div>
-                </div>
-
-                {/* Loop Checkbox */}
-                <label className="flex items-center space-x-2 text-[11px] text-gray-300 cursor-pointer pt-0.5">
-                  <input
-                    type="checkbox"
-                    checked={bgm.loop ?? true}
-                    onChange={(e) => {
-                      const checked = e.target.checked;
-                      if (setBgm) {
-                        setBgm((prev) => (prev ? { ...prev, loop: checked } : null));
-                      }
-                    }}
-                    className="rounded accent-purple-400 w-3.5 h-3.5"
-                  />
-                  <span>🔁 Ulang Otomatis (Loop sepanjang durasi video)</span>
-                </label>
-              </div>
-            ) : (
-              <div className="bg-[#171820] p-3 rounded-xl border border-[#252834] text-center space-y-2">
-                <Music className="w-8 h-8 text-gray-500 mx-auto" />
-                <p className="text-xs font-medium text-gray-300">Belum ada musik latar aktif</p>
-                <p className="text-[10px] text-gray-400">
-                  Pilih salah satu lagu bebas royalti di bawah atau upload lagu favorit Anda.
-                </p>
-              </div>
-            )}
-
-            {/* UPLOAD CUSTOM AUDIO FILE */}
-            <div className="bg-[#171820] p-3 rounded-xl border border-[#252834] space-y-2">
-              <span className="text-xs font-semibold text-gray-200 block">
-                Punya Lagu Sendiri? Upload di Sini
-              </span>
-              <input
-                ref={bgmUploadRef}
-                type="file"
-                accept="audio/*"
-                onChange={handleUploadBgm}
-                className="hidden"
-              />
-              <button
-                type="button"
-                onClick={() => bgmUploadRef.current?.click()}
-                className="w-full py-2 bg-[#20222d] hover:bg-[#282a38] text-purple-300 text-xs font-semibold rounded-lg border border-purple-500/30 hover:border-purple-500/50 flex items-center justify-center space-x-2 transition-all shadow-sm"
-              >
-                <Upload className="w-3.5 h-3.5 text-purple-400" />
-                <span>Upload File Musik (MP3 / WAV)</span>
-              </button>
-            </div>
-
-            {/* PRESET ROYALTY-FREE MUSIC LIBRARY */}
-            <div className="space-y-2.5">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-gray-200">
-                  Koleksi Bebas Royalti (Siap Pakai):
-                </span>
-                <span className="text-[10px] text-purple-400 font-mono">
-                  100% Free
-                </span>
-              </div>
-
-              {/* Category Filter */}
-              <div className="flex space-x-1 overflow-x-auto pb-1 text-[10px]">
-                {[
-                  { id: 'all', label: 'Semua (6)' },
-                  { id: 'chill', label: '☕ Chill' },
-                  { id: 'acoustic', label: '✨ Akustik' },
-                  { id: 'cinematic', label: '🎬 Sinematik' },
-                  { id: 'energy', label: '⚡ Energik' },
-                  { id: 'vlog', label: '🎉 Vlog' },
-                ].map((cat) => (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    onClick={() => setBgmCategoryFilter(cat.id as typeof bgmCategoryFilter)}
-                    className={`px-2.5 py-1 rounded-md whitespace-nowrap transition-colors font-medium ${
-                      bgmCategoryFilter === cat.id
-                        ? 'bg-purple-600 text-white font-semibold shadow-sm'
-                        : 'bg-[#101115] text-gray-400 hover:text-gray-200 border border-[#262836]'
-                    }`}
-                  >
-                    {cat.label}
-                  </button>
-                ))}
-              </div>
-
-              {/* Preset Cards List */}
-              <div className="space-y-2">
-                {BGM_PRESETS.filter(
-                  (p) => bgmCategoryFilter === 'all' || p.category === bgmCategoryFilter
-                ).map((preset) => {
-                  const isCurrentActive = bgm?.id === `bgm-${preset.id}`;
-                  const isPreviewing = previewingBgmId === preset.id;
-                  const isGenerating = generatingBgmId === preset.id;
-
-                  return (
-                    <div
-                      key={preset.id}
-                      className={`p-2.5 rounded-xl border transition-all space-y-2 ${
-                        isCurrentActive
-                          ? 'bg-purple-950/30 border-purple-500/60 shadow-md ring-1 ring-purple-500/30'
-                          : 'bg-[#171820] border-[#252834] hover:border-[#383c4e]'
-                      }`}
-                    >
-                      <div className="flex items-start justify-between space-x-2">
-                        <div className="flex items-start space-x-2 min-w-0">
-                          <span className="text-xl leading-none mt-0.5">{preset.icon}</span>
-                          <div className="min-w-0">
-                            <div className="flex items-center space-x-1.5 flex-wrap">
-                              <span className="text-xs font-bold text-gray-100">{preset.name}</span>
-                              <span className="text-[9px] bg-[#101116] text-purple-300 px-1.5 py-0.5 rounded border border-[#2b2d3d] font-medium">
-                                {preset.vibe}
-                              </span>
-                            </div>
-                            <p className="text-[10px] text-gray-400 mt-0.5 leading-relaxed">
-                              {preset.description}
-                            </p>
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center justify-between pt-1 border-t border-[#232535]">
-                        <span className="text-[10px] text-gray-400 font-mono">
-                          ~{preset.duration}s Loop · {preset.bpm} BPM
-                        </span>
-
-                        <div className="flex items-center space-x-1.5">
-                          {/* Preview / Listen button */}
-                          <button
-                            type="button"
-                            onClick={() => handlePreviewBgm(preset)}
-                            disabled={isGenerating}
-                            className={`px-2.5 py-1 rounded-md text-[11px] font-medium flex items-center space-x-1 transition-colors ${
-                              isPreviewing
-                                ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
-                                : 'bg-[#222430] hover:bg-[#2c2f3e] text-gray-300 border border-[#303346]'
-                            }`}
-                          >
-                            {isGenerating ? (
-                              <Loader2 className="w-3 h-3 animate-spin text-purple-400" />
-                            ) : isPreviewing ? (
-                              <>
-                                <Square className="w-3 h-3 text-amber-400 fill-amber-400" />
-                                <span>Stop</span>
-                              </>
-                            ) : (
-                              <>
-                                <Play className="w-3 h-3 text-purple-400 fill-purple-400" />
-                                <span>Tes</span>
-                              </>
-                            )}
-                          </button>
-
-                          {/* Apply as BGM button */}
-                          <button
-                            type="button"
-                            onClick={() => handleApplyBgmPreset(preset)}
-                            disabled={isGenerating}
-                            className={`px-3 py-1 rounded-md text-[11px] font-bold flex items-center space-x-1 transition-all ${
-                              isCurrentActive
-                                ? 'bg-purple-600 text-white shadow-sm ring-1 ring-purple-400'
-                                : 'bg-purple-600/80 hover:bg-purple-500 text-white shadow-sm'
-                            }`}
-                          >
-                            {isCurrentActive ? (
-                              <>
-                                <Check className="w-3 h-3" />
-                                <span>Dipakai</span>
-                              </>
-                            ) : (
-                              <>
-                                <Plus className="w-3 h-3" />
-                                <span>Gunakan</span>
-                              </>
-                            )}
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
+          <MusicTab
+            bgm={bgm}
+            setBgm={setBgm}
+            bgmUploadRef={bgmUploadRef}
+            handleUploadBgm={handleUploadBgm}
+            bgmCategoryFilter={bgmCategoryFilter}
+            setBgmCategoryFilter={setBgmCategoryFilter}
+            previewingBgmId={previewingBgmId}
+            generatingBgmId={generatingBgmId}
+            handlePreviewBgm={handlePreviewBgm}
+            handleApplyBgmPreset={handleApplyBgmPreset}
+          />
         )}
       </div>
     </div>

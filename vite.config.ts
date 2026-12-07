@@ -117,6 +117,19 @@ function edgeTTSPlugin(): Plugin {
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react(), tailwindcss(), edgeTTSPlugin()],
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            { name: 'three-vendor', test: /node_modules[\\/]three/ },
+            { name: 'mediabunny-vendor', test: /node_modules[\\/]mediabunny/ },
+            { name: 'react-vendor', test: /node_modules[\\/](react|react-dom|lucide-react)/ },
+          ],
+        },
+      },
+    },
+  },
   server: {
     proxy: {
       '/api/tts': {
