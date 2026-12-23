@@ -691,10 +691,13 @@ export interface Voiceover {
   id: string;
   name: string;
   url: string; // Object URL
-  duration: number; // in seconds
+  duration: number; // effective duration on timeline in seconds
   startTime: number; // placement on timeline in seconds
   volume: number; // 0 to 1
-  trimStart?: number; // offset in source media file (for extracted video audio)
+  trimStart?: number; // offset in source media file (for extracted video audio / trim in)
+  trimEnd?: number; // end offset in source media file (for trim out)
+  originalDuration?: number; // full source audio duration in seconds
+  speed?: number; // playback speed multiplier (default 1.0, range 0.5 - 2.0)
 }
 
 export interface BackgroundMusic {

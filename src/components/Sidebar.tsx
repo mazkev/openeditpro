@@ -423,6 +423,10 @@ const SidebarComponent: React.FC<SidebarProps> = ({
         name: file.name,
         url,
         duration,
+        originalDuration: duration,
+        trimStart: 0,
+        trimEnd: duration,
+        speed: 1,
         startTime: currentTime,
         volume: 1,
       };
@@ -2282,12 +2286,14 @@ const SidebarComponent: React.FC<SidebarProps> = ({
                   </p>
                 </div>
 
-                {/* Edit Durasi Adegan Kartun 2D/3D (Dapat diperpanjang bebas!) */}
-                {selectedClip.clipType === '3d' && (
+                {/* Edit Durasi Adegan Kartun 2D/3D atau Slide Gambar (Dapat diperpanjang bebas!) */}
+                {(selectedClip.clipType === '3d' || selectedClip.clipType === 'image') && (
                   <div className="bg-gradient-to-br from-cyan-950/50 to-[#171820] p-3 rounded-xl border border-cyan-500/40 space-y-2.5">
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-bold text-cyan-300 block">
-                        ⏱️ Durasi Adegan Kartun
+                        {selectedClip.clipType === 'image'
+                          ? '⏱️ Durasi Slide Gambar'
+                          : '⏱️ Durasi Adegan Kartun'}
                       </span>
                       <span className="text-xs font-mono text-cyan-200 font-bold">
                         {(selectedClip.trimEnd - selectedClip.trimStart).toFixed(1)} dtk
@@ -2296,7 +2302,7 @@ const SidebarComponent: React.FC<SidebarProps> = ({
                     <input
                       type="range"
                       min={1}
-                      max={30}
+                      max={60}
                       step={0.5}
                       value={selectedClip.duration}
                       onChange={(e) => {
@@ -2312,12 +2318,15 @@ const SidebarComponent: React.FC<SidebarProps> = ({
                       className="w-full accent-cyan-400"
                     />
                     <div className="flex items-center space-x-1.5">
-                      {[1, 2, 5].map((addSec) => (
+                      {[-1, 1, 2, 5].map((delta) => (
                         <button
-                          key={addSec}
+                          key={delta}
                           type="button"
                           onClick={() => {
-                            const val = parseFloat((selectedClip.duration + addSec).toFixed(1));
+                            const val = Math.max(
+                              1,
+                              parseFloat((selectedClip.duration + delta).toFixed(1))
+                            );
                             setClips((prev) =>
                               prev.map((c) =>
                                 c.id === selectedClip.id
@@ -2328,25 +2337,26 @@ const SidebarComponent: React.FC<SidebarProps> = ({
                           }}
                           className="px-2 py-1 bg-[#101115] hover:bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 rounded text-[11px] font-bold transition-colors"
                         >
-                          +{addSec}s
+                          {delta > 0 ? `+${delta}s` : `${delta}s`}
                         </button>
                       ))}
                       <button
                         type="button"
                         onClick={() => {
                           const targetDur = selectedClip.duration;
+                          const targetType = selectedClip.clipType;
                           setClips((prev) =>
                             prev.map((c) =>
-                              c.clipType === '3d'
+                              c.clipType === targetType
                                 ? { ...c, duration: targetDur, trimStart: 0, trimEnd: targetDur }
                                 : c
                             )
                           );
                         }}
                         className="flex-1 py-1 px-2 bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-200 border border-cyan-500/40 rounded text-[10px] font-bold transition-colors"
-                        title="Samakan durasi semua adegan kartun dengan klip ini"
+                        title="Samakan durasi semua klip sejenis dengan klip ini"
                       >
-                        Samakan Semua
+                        Samakan
                       </button>
                     </div>
                   </div>
@@ -2369,22 +2379,29 @@ const SidebarComponent: React.FC<SidebarProps> = ({
                           ...voiceovers.map((v) => v.startTime + v.duration),
                           0
                         );
-                        if (maxVoEnd <= totalDuration) return;
-                        const diff = maxVoEnd - totalDuration + 0.5;
+                        const diff = maxVoEnd - totalDuration;
+                        if (Math.abs(diff) < 0.05) return;
                         setClips((prev) => {
-                          const last3dIdx = [...prev].reverse().findIndex((c) => c.clipType === '3d');
-                          if (last3dIdx === -1) return prev;
-                          const targetIdx = prev.length - 1 - last3dIdx;
+                          const lastExtendableIdx = [...prev]
+                            .reverse()
+                            .findIndex((c) => c.clipType === '3d' || c.clipType === 'image');
+                          if (lastExtendableIdx === -1) {
+                            alert(
+                              'Perpanjangan otomatis berlaku untuk klip Gambar/Slideshow atau Adegan Kartun/3D. Untuk video biasa, Anda dapat mengatur kecepatan/trim narasi di tab Narasi.'
+                            );
+                            return prev;
+                          }
+                          const targetIdx = prev.length - 1 - lastExtendableIdx;
                           return prev.map((c, idx) => {
                             if (idx !== targetIdx) return c;
-                            const newDur = parseFloat((c.duration + diff).toFixed(1));
-                            return { ...c, duration: newDur, trimEnd: parseFloat((c.trimEnd + diff).toFixed(1)) };
+                            const newDur = Math.max(1, parseFloat((c.duration + diff).toFixed(2)));
+                            return { ...c, duration: newDur, trimStart: 0, trimEnd: newDur };
                           });
                         });
                       }}
                       className="w-full py-1.5 px-2.5 bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-200 border border-indigo-500/40 rounded-lg text-[11px] font-bold transition-colors"
                     >
-                      ⏱️ Perpanjang Video Agar Pas Dengan Narasi
+                      ⏱️ Sesuaikan Klip Akhir Agar Pas Dengan Narasi
                     </button>
                   </div>
                 )}
@@ -4541,48 +4558,282 @@ const SidebarComponent: React.FC<SidebarProps> = ({
                   Belum ada narasi suara.
                 </div>
               ) : (
-                voiceovers.map((vo) => (
-                  <div
-                    key={vo.id}
-                    className="bg-[#171820] p-2.5 rounded-xl border border-[#252834] space-y-2"
-                  >
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center space-x-1.5 min-w-0">
-                        <Mic className="w-3.5 h-3.5 text-teal-400 flex-shrink-0" />
-                        <span className="text-xs font-medium text-gray-200 truncate">
-                          {vo.name}
-                        </span>
-                      </div>
-                      <button
-                        onClick={() =>
-                          setVoiceovers((prev) => prev.filter((v) => v.id !== vo.id))
-                        }
-                        className="text-gray-500 hover:text-red-400 p-1"
-                        title="Hapus Narasi"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
+                voiceovers.map((vo) => {
+                  const voSpeed = Math.max(0.5, Math.min(2, vo.speed ?? 1));
+                  const voTrimStart = Math.max(0, vo.trimStart ?? 0);
+                  const voSourceDur =
+                    vo.originalDuration ??
+                    Math.max(voTrimStart + vo.duration * voSpeed, vo.trimEnd ?? 0);
+                  const voTrimEnd = Math.min(
+                    voSourceDur,
+                    Math.max(voTrimStart + 0.2, vo.trimEnd ?? voTrimStart + vo.duration * voSpeed)
+                  );
+                  const canSplitVo =
+                    currentTime > vo.startTime + 0.15 &&
+                    currentTime < vo.startTime + vo.duration - 0.15;
 
-                    <div className="grid grid-cols-2 gap-2 text-[11px] pt-1">
-                      <div>
-                        <span className="text-gray-400 block">Mulai di:</span>
-                        <input
-                          type="number"
-                          step="0.5"
-                          min="0"
-                          value={vo.startTime}
-                          onChange={(e) => {
-                            const val = parseFloat(e.target.value) || 0;
-                            setVoiceovers((prev) =>
-                              prev.map((v) => (v.id === vo.id ? { ...v, startTime: val } : v))
-                            );
-                          }}
-                          className="w-full bg-[#101115] border border-[#2b2d3d] rounded px-2 py-0.5 text-gray-200 font-mono text-xs outline-none"
-                        />
+                  const updateVoiceoverTiming = (
+                    nextTrimStart: number,
+                    nextTrimEnd: number,
+                    nextSpeed: number
+                  ) => {
+                    const safeSpeed = Math.max(0.5, Math.min(2, nextSpeed));
+                    const safeStart = Math.max(0, Math.min(voSourceDur - 0.2, nextTrimStart));
+                    const safeEnd = Math.max(safeStart + 0.2, Math.min(voSourceDur, nextTrimEnd));
+                    const nextDuration = parseFloat(((safeEnd - safeStart) / safeSpeed).toFixed(2));
+                    setVoiceovers((prev) =>
+                      prev.map((v) =>
+                        v.id === vo.id
+                          ? {
+                              ...v,
+                              originalDuration: voSourceDur,
+                              trimStart: parseFloat(safeStart.toFixed(2)),
+                              trimEnd: parseFloat(safeEnd.toFixed(2)),
+                              speed: parseFloat(safeSpeed.toFixed(2)),
+                              duration: nextDuration,
+                            }
+                          : v
+                      )
+                    );
+                  };
+
+                  return (
+                    <div
+                      key={vo.id}
+                      className="bg-[#171820] p-2.5 rounded-xl border border-[#252834] space-y-2.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center space-x-1.5 min-w-0">
+                            <Mic className="w-3.5 h-3.5 text-teal-400 flex-shrink-0" />
+                            <span className="text-xs font-medium text-gray-200 truncate">
+                              {vo.name}
+                            </span>
+                          </div>
+                          <p className="text-[10px] font-mono text-teal-300/90 mt-0.5">
+                            {formatTime(vo.startTime, true)} –{' '}
+                            {formatTime(vo.startTime + vo.duration, true)} ({vo.duration.toFixed(1)}s)
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setVoiceovers((prev) => prev.filter((v) => v.id !== vo.id))
+                          }
+                          className="text-gray-500 hover:text-red-400 p-1"
+                          title="Hapus Narasi"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
                       </div>
-                      <div>
-                        <span className="text-gray-400 block">Volume: {Math.round(vo.volume * 100)}%</span>
+
+                      {/* Start time & nudge controls */}
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between gap-2 text-[11px]">
+                          <span className="text-gray-400">Mulai di (dtk):</span>
+                          <div className="flex items-center space-x-1">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setCurrentTime && setCurrentTime(Math.max(0, vo.startTime))
+                              }
+                              className="px-1.5 py-0.5 bg-[#101115] hover:bg-[#232636] text-gray-300 border border-[#2b2d3d] rounded text-[10px]"
+                              title="Geser playhead ke awal narasi ini"
+                            >
+                              Jump
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const snapped = parseFloat(Math.max(0, currentTime).toFixed(2));
+                                setVoiceovers((prev) =>
+                                  prev.map((v) =>
+                                    v.id === vo.id ? { ...v, startTime: snapped } : v
+                                  )
+                                );
+                              }}
+                              className="px-1.5 py-0.5 bg-teal-500/15 hover:bg-teal-500/25 text-teal-300 border border-teal-500/40 rounded text-[10px] font-semibold"
+                              title="Geser awal narasi ke posisi playhead saat ini"
+                            >
+                              Ke Playhead
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1">
+                          <input
+                            type="number"
+                            step="0.1"
+                            min="0"
+                            value={vo.startTime}
+                            onChange={(e) => {
+                              const val = Math.max(0, parseFloat(e.target.value) || 0);
+                              setVoiceovers((prev) =>
+                                prev.map((v) =>
+                                  v.id === vo.id
+                                    ? { ...v, startTime: parseFloat(val.toFixed(2)) }
+                                    : v
+                                )
+                              );
+                            }}
+                            className="w-16 bg-[#101115] border border-[#2b2d3d] rounded px-2 py-0.5 text-gray-200 font-mono text-xs outline-none focus:border-teal-400"
+                          />
+                          {[-0.5, -0.1, 0.1, 0.5].map((delta) => (
+                            <button
+                              key={delta}
+                              type="button"
+                              onClick={() => {
+                                const nextStart = Math.max(
+                                  0,
+                                  parseFloat((vo.startTime + delta).toFixed(2))
+                                );
+                                setVoiceovers((prev) =>
+                                  prev.map((v) =>
+                                    v.id === vo.id ? { ...v, startTime: nextStart } : v
+                                  )
+                                );
+                              }}
+                              className="flex-1 py-0.5 bg-[#101115] hover:bg-[#232636] text-gray-300 border border-[#2b2d3d] rounded text-[10px] font-mono"
+                            >
+                              {delta > 0 ? `+${delta}` : delta}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* Trim & Speed sync controls */}
+                      <div className="bg-[#11121a] rounded-lg p-2 border border-[#232636] space-y-2 text-[10px]">
+                        <div className="flex items-center justify-between">
+                          <span className="text-gray-300 font-semibold">
+                            Atur Potongan &amp; Kecepatan
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => updateVoiceoverTiming(0, voSourceDur, 1)}
+                            className="text-gray-400 hover:text-teal-300"
+                          >
+                            Reset
+                          </button>
+                        </div>
+
+                        <div>
+                          <div className="flex justify-between text-gray-400 mb-0.5">
+                            <span>Potong Awal (Trim In):</span>
+                            <span className="font-mono text-teal-400">
+                              {voTrimStart.toFixed(2)}s
+                            </span>
+                          </div>
+                          <input
+                            type="range"
+                            min={0}
+                            max={Math.max(0, voTrimEnd - 0.2)}
+                            step={0.05}
+                            value={voTrimStart}
+                            onChange={(e) =>
+                              updateVoiceoverTiming(
+                                parseFloat(e.target.value),
+                                voTrimEnd,
+                                voSpeed
+                              )
+                            }
+                            className="w-full accent-teal-400"
+                          />
+                        </div>
+
+                        <div>
+                          <div className="flex justify-between text-gray-400 mb-0.5">
+                            <span>Potong Akhir (Trim Out):</span>
+                            <span className="font-mono text-teal-400">
+                              {voTrimEnd.toFixed(2)}s / {voSourceDur.toFixed(2)}s
+                            </span>
+                          </div>
+                          <input
+                            type="range"
+                            min={Math.min(voSourceDur, voTrimStart + 0.2)}
+                            max={voSourceDur}
+                            step={0.05}
+                            value={voTrimEnd}
+                            onChange={(e) =>
+                              updateVoiceoverTiming(
+                                voTrimStart,
+                                parseFloat(e.target.value),
+                                voSpeed
+                              )
+                            }
+                            className="w-full accent-teal-400"
+                          />
+                        </div>
+
+                        <div>
+                          <div className="flex justify-between text-gray-400 mb-0.5">
+                            <span>Kecepatan Narasi:</span>
+                            <span className="font-mono text-amber-300 font-bold">
+                              {voSpeed.toFixed(2)}x
+                            </span>
+                          </div>
+                          <input
+                            type="range"
+                            min={0.7}
+                            max={1.5}
+                            step={0.05}
+                            value={voSpeed}
+                            onChange={(e) =>
+                              updateVoiceoverTiming(
+                                voTrimStart,
+                                voTrimEnd,
+                                parseFloat(e.target.value)
+                              )
+                            }
+                            className="w-full accent-amber-400"
+                          />
+                        </div>
+
+                        {canSplitVo && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const offsetTimeline = currentTime - vo.startTime;
+                              const splitSourcePoint = voTrimStart + offsetTimeline * voSpeed;
+                              const part1: Voiceover = {
+                                ...vo,
+                                id: `${vo.id}-p1-${Date.now()}`,
+                                name: `${vo.name} (1)`,
+                                originalDuration: voSourceDur,
+                                trimStart: parseFloat(voTrimStart.toFixed(2)),
+                                trimEnd: parseFloat(splitSourcePoint.toFixed(2)),
+                                duration: parseFloat(offsetTimeline.toFixed(2)),
+                                speed: voSpeed,
+                              };
+                              const part2: Voiceover = {
+                                ...vo,
+                                id: `${vo.id}-p2-${Date.now()}`,
+                                name: `${vo.name} (2)`,
+                                originalDuration: voSourceDur,
+                                startTime: parseFloat(currentTime.toFixed(2)),
+                                trimStart: parseFloat(splitSourcePoint.toFixed(2)),
+                                trimEnd: parseFloat(voTrimEnd.toFixed(2)),
+                                duration: parseFloat(
+                                  Math.max(0.2, vo.duration - offsetTimeline).toFixed(2)
+                                ),
+                                speed: voSpeed,
+                              };
+                              setVoiceovers((prev) =>
+                                prev.flatMap((v) => (v.id === vo.id ? [part1, part2] : [v]))
+                              );
+                            }}
+                            className="w-full py-1 px-2 bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-200 border border-indigo-500/40 rounded text-[10px] font-bold flex items-center justify-center space-x-1 transition-colors"
+                          >
+                            <Scissors className="w-3 h-3" />
+                            <span>Belah Narasi di Playhead ({formatTime(currentTime, true)})</span>
+                          </button>
+                        )}
+                      </div>
+
+                      {/* Volume */}
+                      <div className="text-[11px]">
+                        <span className="text-gray-400 block">
+                          Volume: {Math.round(vo.volume * 100)}%
+                        </span>
                         <input
                           type="range"
                           min="0"
@@ -4599,8 +4850,8 @@ const SidebarComponent: React.FC<SidebarProps> = ({
                         />
                       </div>
                     </div>
-                  </div>
-                ))
+                  );
+                })
               )}
             </div>
           </div>

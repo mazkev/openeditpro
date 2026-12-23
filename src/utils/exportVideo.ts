@@ -451,13 +451,20 @@ async function mixTimelineAudioBuffer(
     const decoded = await decodeUrl(vo.url);
     if (!decoded) continue;
 
+    const voSpeed = Math.max(0.5, Math.min(2, vo.speed ?? 1));
+    const voTrimStart = Math.max(0, vo.trimStart || 0);
+    const availableSourceDur = Math.max(0, decoded.duration - voTrimStart);
+    if (availableSourceDur <= 0.02) continue;
+    const sourceDur = Math.min(availableSourceDur, Math.max(0.05, vo.duration * voSpeed));
+
     const src = offlineCtx.createBufferSource();
     src.buffer = decoded;
+    src.playbackRate.value = voSpeed;
     const gain = offlineCtx.createGain();
     gain.gain.value = vol;
     src.connect(gain);
     gain.connect(offlineCtx.destination);
-    src.start(vo.startTime, vo.trimStart || 0, vo.duration);
+    src.start(vo.startTime, voTrimStart, sourceDur);
   }
 
   if (bgm && bgm.url && (bgm.volume ?? 0.2) > 0) {
@@ -1173,10 +1180,14 @@ async function exportWithMediaRecorder(
       }
 
       voiceoverElements.forEach(({ el, vo }) => {
+        const voSpeed = Math.max(0.5, Math.min(2, vo.speed ?? 1));
+        if (Math.abs(el.playbackRate - voSpeed) > 0.01) {
+          el.playbackRate = voSpeed;
+        }
         const voStart = vo.startTime;
         const voEnd = vo.startTime + vo.duration;
         if (elapsed >= voStart && elapsed <= voEnd) {
-          const expectedAudioTime = (vo.trimStart || 0) + (elapsed - voStart);
+          const expectedAudioTime = (vo.trimStart || 0) + (elapsed - voStart) * voSpeed;
           if (el.paused) {
             el.currentTime = expectedAudioTime;
             el.play().catch(() => {});

@@ -317,12 +317,16 @@ export const PreviewPlayer: React.FC<PreviewPlayerProps> = ({
         voiceoverAudioRefs.current.set(vo.id, audio);
       }
       audio.volume = isMuted ? 0 : (vo.volume ?? 1) * masterVolume;
+      const voSpeed = Math.max(0.5, Math.min(2, vo.speed ?? 1));
+      if (Math.abs(audio.playbackRate - voSpeed) > 0.01) {
+        audio.playbackRate = voSpeed;
+      }
 
       const voStart = vo.startTime;
       const voEnd = vo.startTime + vo.duration;
 
       if (currentTime >= voStart && currentTime <= voEnd) {
-        const targetAudioTime = (vo.trimStart || 0) + (currentTime - voStart);
+        const targetAudioTime = (vo.trimStart || 0) + (currentTime - voStart) * voSpeed;
         if (!isPlaying || Math.abs(audio.currentTime - targetAudioTime) > 0.3) {
           audio.currentTime = targetAudioTime;
         }
